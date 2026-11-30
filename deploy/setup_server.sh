@@ -118,11 +118,9 @@ EOF
 fi
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
 
-echo "==> 7/7 Nightly backup (3am, keeps 14 days)"
+echo "==> 7/7 Nightly database backup (3am, keeps 14 days; photos are not duplicated)"
 mkdir -p /root/backups
-cat > /etc/cron.d/fitness-backup <<EOF
-0 3 * * * root tar czf /root/backups/fitness-\$(date +\%F).tgz -C $APP data && find /root/backups -name 'fitness-*.tgz' -mtime +14 -delete
-EOF
+echo "0 3 * * * root bash $APP/deploy/backup.sh" > /etc/cron.d/fitness-backup
 
 echo "Waiting for the app and the HTTPS certificate..."
 for i in $(seq 1 30); do

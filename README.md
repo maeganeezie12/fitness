@@ -76,6 +76,10 @@ Update: `cd /opt/fitness_tracker && git pull && systemctl restart fitness`
 Open the site in **Safari** → Share → **Add to Home Screen**. It then opens full-screen like an app.
 The site must be on HTTPS (the Caddy setup above handles that).
 
-## Backups
-Everything lives in `data/` (`fitness.db` + `photos/`). Back it up nightly, e.g. cron:
-`0 3 * * * tar czf /root/backups/fitness-$(date +\%F).tgz -C /opt/fitness_tracker data`
+## Backups and disk use
+Everything lives in `data/` (`fitness.db` + `photos/`). The app itself uses roughly 60 MB of RAM and ~100 MB of disk
+(code + Python packages). Each uploaded photo is shrunk to 1600 px, about 0.3-0.8 MB, so 26 GB holds tens of thousands.
+
+`deploy/backup.sh` (installed as a 3am cron job) snapshots only the database (tiny) and keeps 14 days in `/root/backups`.
+Photos are not duplicated on the server; copy them to your PC now and then:
+`scp -r root@<server>:/opt/fitness_tracker/data/photos .`
