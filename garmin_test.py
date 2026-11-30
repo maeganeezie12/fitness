@@ -22,7 +22,7 @@ def approx(a, b, tol):
 # ---------------------------------------------------------------- type mapping
 for key, want in [("running", "run"), ("treadmill_running", "run"), ("trail_running", "run"),
                   ("pickleball", "pickleball"), ("badminton", "badminton"), ("strength_training", "strength"),
-                  ("surfing_v2", "surf"), ("cycling", "other"), (None, "other")]:
+                  ("surfing_v2", "surf"), ("cardio", "cardio"), ("indoor_cardio", "cardio"), ("cycling", "other"), (None, "other")]:
     assert gs.map_type(key) == want, key
 
 # ---------------------------------------------------------------- fastest window maths
@@ -148,6 +148,16 @@ assert ef["5 km"]["w"]["external_id"] == "666"                  # estimate 27:30
 db.x("UPDATE workouts SET distance_km=12, duration_min=66 WHERE id=?", (manual_run,))
 ef = {x["label"]: x for x in logic.best_efforts()["run"]}
 assert ef["10 km"]["exact"] is False                            # 12 km run -> 10K time is an estimate
+
+# ---------------------------------------------------------------- cardio gets its own type; re-sync re-files old "Other"s
+assert logic.TYPES["cardio"]["icon"] == "💦"
+db.x("INSERT INTO workouts(date,type,title,status,source,external_id) VALUES(?,?,?,?,?,?)", (str(T), "other", "Cardio", "done", "garmin", "888"))
+db.x("INSERT INTO workouts(date,type,title,status,source,external_id) VALUES(?,?,?,?,?,?)", (str(T), "strength", "Edited by me", "done", "garmin", "889"))
+st = gs.sync(Fake([act(888, "Cardio", "cardio", None, 30), act(889, "Edited by me", "cardio", None, 20),
+                   act(890, "Fresh cardio", "indoor_cardio", None, 25)]), days=14)
+assert db.one("SELECT type FROM workouts WHERE external_id='888'")["type"] == "cardio"      # upgraded from Other
+assert db.one("SELECT type FROM workouts WHERE external_id='889'")["type"] == "strength"    # your own choice is kept
+assert db.one("SELECT type FROM workouts WHERE external_id='890'")["type"] == "cardio"      # new activity
 
 # ---------------------------------------------------------------- run_sync wrapper
 r = gs.run_sync()

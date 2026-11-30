@@ -133,6 +133,8 @@ assert loc.startswith("/garmin?ok=0") and "Not%20connected" in loc
 assert "Not connected to Garmin yet" in ok(c.get(loc)).text
 ok(c.post("/workout/save", data={"date": str(today()), "type": "surf", "title": "Surf", "status": "done", "duration_min": "60"}), 303)
 assert "🏄" in ok(c.get("/calendar")).text
+ok(c.post("/workout/save", data={"date": str(today()), "type": "cardio", "title": "Cardio", "status": "done", "duration_min": "30"}), 303)
+assert "💦" in ok(c.get("/calendar")).text and "💦 Cardio" in ok(c.get("/workout/new")).text
 
 # guided player + timer
 ok(c.get("/timer"))

@@ -40,6 +40,8 @@ def map_type(type_key):
         return "strength"
     if "surf" in k:                # surfing, surfing_v2
         return "surf"
+    if "cardio" in k:              # cardio, indoor_cardio
+        return "cardio"
     return "other"
 
 
@@ -124,9 +126,13 @@ def import_activity(c, a):
     title = (a.get("activityName") or "").strip() or logic.TYPES[typ]["label"]
     is_run = typ == "run" and bool(km and km >= 1)
 
-    row = c.execute("SELECT id FROM workouts WHERE external_id=?", (ext,)).fetchone()
+    row = c.execute("SELECT id, type FROM workouts WHERE external_id=?", (ext,)).fetchone()
     if row:
         c.execute("UPDATE workouts SET distance_km=?, duration_min=? WHERE id=?", (km, mins, row["id"]))
+        # Re-sync upgrades activities that were previously filed under Other (e.g. before Cardio existed);
+        # a type you chose yourself is never changed.
+        if row["type"] == "other" and typ != "other":
+            c.execute("UPDATE workouts SET type=? WHERE id=?", (typ, row["id"]))
         return "updated", row["id"], is_run
 
     now = logic.now_iso()
