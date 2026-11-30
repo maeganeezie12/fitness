@@ -16,7 +16,7 @@ TYPES = {
     "other": {"icon": "⭐", "label": "Other", "color": "#868e96"},
 }
 HOME_TYPES = ["abs", "run", "pickleball", "badminton", "strength", "surf"]
-PHOTO_TAGS = ["progress", "selfie", "workout", "other"]
+PHOTO_TAGS = ["progress", "workout"]   # selfies count as workout photos
 
 
 def today() -> date:

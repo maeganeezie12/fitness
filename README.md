@@ -17,7 +17,7 @@ then asks for that password. Putting Caddy basic auth or Tailscale in front is s
 - **Plan**: schedule a preset on chosen weekdays for N weeks; tick items off as a checklist (Home + Day pages).
 - **Calendar**: Strava-style month view with an icon per workout type (dashed = planned), photo dots.
 - **Goals**: weekly/monthly targets by count, km or minutes, per activity type.
-- **Photos**: progress / selfie / workout tags, gallery by month, first-vs-latest progress comparison. HEIC (iPhone) supported.
+- **Photos**: progress / workout tags (selfies are workout photos), gallery by month, first-vs-latest progress comparison. HEIC (iPhone) supported.
 - **Best efforts**: fastest 1 km / 5 km / 10 km / half marathon (est. from average pace until Garmin sync), longest run,
   longest session per sport, best plank hold and most reps. Under More → Best efforts.
 - **Records**: per-exercise bests, streaks, totals.

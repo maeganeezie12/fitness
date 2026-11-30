@@ -92,6 +92,20 @@ day_head = gallery.split(f'href="/day/{today()}"')[1].split("</span>\n  </div>")
 assert "5K" in day_head and "Custom" in day_head, day_head
 assert "5K" in ok(c.get(f"/day/{today()}")).text
 
+# only two photo tags: progress and workout; older selfie/other photos are folded into workout
+assert appmod.PHOTO_TAGS == ["progress", "workout"]
+pg = ok(c.get("/photos")).text
+assert "?tag=progress" in pg and "?tag=workout" in pg and "?tag=selfie" not in pg and "?tag=other" not in pg
+assert "<option>selfie</option>" not in pg and "<option>other</option>" not in pg
+ok(c.post("/photos/upload", data={"date": str(today()), "tag": "selfie"}, files=[("photos", ("s.jpg", buf.getvalue(), "image/jpeg"))]), 303)
+assert appmod.db.one("SELECT tag FROM photos ORDER BY id DESC LIMIT 1")["tag"] == "workout"      # unknown tag -> workout
+appmod.db.x("UPDATE photos SET tag='selfie' WHERE id=(SELECT MAX(id) FROM photos)")
+appmod.db.x("INSERT INTO photos(file,date,tag) VALUES('x',?,'other')", (str(today()),))
+appmod.fold_photo_tags()
+assert not appmod.db.q("SELECT 1 FROM photos WHERE tag NOT IN ('progress','workout')")
+appmod.db.x("DELETE FROM photos WHERE file='x'")
+appmod.db.x("DELETE FROM photos WHERE id=(SELECT MAX(id) FROM photos)")   # remove the extra selfie row so counts below hold
+
 # a non-image upload is ignored, not a crash
 ok(c.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("x.jpg", b"not an image", "image/jpeg"))]), 303)
 assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == 4

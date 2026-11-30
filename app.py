@@ -35,6 +35,14 @@ _marks = ",".join("?" * len(TYPES))
 for _tbl in ("workouts", "presets"):
     db.x(f"UPDATE {_tbl} SET type='other' WHERE type NOT IN ({_marks})", tuple(TYPES))
 db.x(f"UPDATE goals SET type='any' WHERE type!='any' AND type NOT IN ({_marks})", tuple(TYPES))
+
+
+def fold_photo_tags():
+    """Photos only have two tags now (progress, workout). Old selfie/other photos become workout photos."""
+    db.x(f"UPDATE photos SET tag='workout' WHERE tag NOT IN ({','.join('?' * len(PHOTO_TAGS))})", tuple(PHOTO_TAGS))
+
+
+fold_photo_tags()
 app = FastAPI(title="Fitness Tracker", docs_url=None, redoc_url=None, openapi_url=None)
 templates = Jinja2Templates(directory=str(config.BASE / "templates"))
 templates.env.globals.update(TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
@@ -220,7 +228,7 @@ def parse_exercises(form):
 
 def save_photos(files, d, tag, caption="", workout_id=None):
     n = 0
-    tag = tag if tag in PHOTO_TAGS else "other"
+    tag = tag if tag in PHOTO_TAGS else "workout"
     for up in files:
         if not isinstance(up, UploadFile) or not up.filename:
             continue
