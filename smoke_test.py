@@ -117,7 +117,13 @@ assert "Best efforts" not in home and "27:24" not in home          # not on Home
 assert "/best-efforts" in ok(c.get("/more")).text
 for k in ("Abs", "Run", "Pickleball", "Badminton", "Strength", "Surf"):
     assert f"<span>{k}</span>" in home, k
-assert "Cardio" not in home and "Yoga" not in home
+assert "Yoga" not in home and "Or start a preset" not in home   # preset chips are gone from Home
+assert 'class="other-btn"' in home and 'action="/workout/new"' in home
+assert 'value="cardio">💦 Cardio' in home and 'value="other">⭐ Other' in home                # the long Other picker
+assert 'value="abs">' not in home.split('class="other-btn"')[1]                                # six tiles stay out of the picker
+# picking an option opens the log form with that type preselected
+form = ok(c.get("/workout/new?date=2026-01-01&status=done&type=cardio")).text
+assert '<option value="cardio" selected>' in form
 assert appmod.logic.streaks(today())[0] >= 1
 html = ok(c.get("/calendar")).text
 assert "🔥" in html and "🏃" in html

@@ -26,13 +26,16 @@
     <a class="tile t-{{ k }}" href="/workout/new?type={{ k }}&date={{ today.isoformat() }}&status=done"><i class="ic">{{ TYPES[k].icon }}</i><span>{{ TYPES[k].label }}</span></a>
     {% endfor %}
   </div>
-  {% if presets %}
-  <h2>Or start a preset</h2>
-  <div class="chips">
-    {% for p in presets %}<a class="chip" href="/workout/new?preset={{ p.id }}&date={{ today.isoformat() }}&status=done"><i class="ic sm t-{{ p.type }}">{{ TYPES[p.type].icon }}</i>{{ p.name }}</a>{% endfor %}
-    <a class="chip ghost" href="/timer">⏱ Timer</a>
-  </div>
-  {% endif %}
+  {# Long "Other" button: a picker for every activity type that isn't one of the six tiles above #}
+  <form method="get" action="/workout/new" class="other-form">
+    <input type="hidden" name="date" value="{{ today.isoformat() }}">
+    <input type="hidden" name="status" value="done">
+    <select name="type" class="other-btn" aria-label="Other activity" onchange="this.form.submit()">
+      <option value="" selected disabled>⭐ Other…</option>
+      {% for k, t in TYPES.items() if k not in HOME_TYPES %}<option value="{{ k }}">{{ t.icon }} {{ t.label }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn">Go</button></noscript>
+  </form>
 </section>
 
 <section class="card">
