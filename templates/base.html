@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fitness">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="/static/style.css?v=1">
+<link rel="stylesheet" href="/static/style.css?v={{ ASSET_V }}">
 <style>{% for k, t in TYPES.items() %}.t-{{ k }}{--tc:{{ t.color }}}{% endfor %}</style>
 </head>
 <body>
@@ -25,7 +25,7 @@
   <a href="/more" class="{{ 'on' if request.url.path in ('/more', '/goals', '/records', '/best-efforts', '/presets', '/plan', '/garmin', '/timer') }}"><span>☰</span>More</a>
 </nav>
 {% endif %}
-<script src="/static/app.js?v=1"></script>
+<script src="/static/app.js?v={{ ASSET_V }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

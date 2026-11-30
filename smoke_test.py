@@ -223,4 +223,37 @@ assert appmod.logic.week_streaks.__doc__ and appmod.logic.streaks(today())[1] >=
 appmod.db.x("DELETE FROM workouts"); wk(0); wk(1)
 home = ok(c5.get("/")).text if False else None
 assert appmod.logic.records()["totals"]["wstreak"] == 2
+# ---- performance: compression, caching, versioned assets, low-memory photo handling
+appmod._knock_fails.clear()
+c6 = TestClient(appmod.app, follow_redirects=False)
+knock(c6, 4)
+assert knock(c6, 0)["entered"] is True
+r = ok(c6.get("/photos"))
+assert r.headers.get("content-encoding") == "gzip"
+assert ok(c6.get("/static/style.css")).headers.get("content-encoding") == "gzip"
+home = ok(c6.get("/")).text
+import re  # noqa: E402
+v = re.search(r'/static/style\.css\?v=(\d+)', home)
+assert v, "assets are versioned"
+assert "immutable" in ok(c6.get(f"/static/style.css?v={v.group(1)}")).headers.get("cache-control", "")
+assert "immutable" not in ok(c6.get("/static/manifest.json")).headers.get("cache-control", "")   # unversioned: revalidate
+
+# big phone-style JPEG with EXIF "rotate 90" -> stored portrait, <=1600 px, thumbnail made
+ex = Image.Exif(); ex[0x0112] = 6
+bj = io.BytesIO(); Image.new("RGB", (4032, 3024), "tomato").save(bj, "JPEG", exif=ex)
+n0 = appmod.db.one("SELECT COUNT(*) n FROM photos")["n"]
+ok(c6.post("/photos/upload", data={"date": str(today()), "tag": "workout"}, files=[("photos", ("big.jpg", bj.getvalue(), "image/jpeg"))]), 303)
+row = appmod.db.one("SELECT * FROM photos ORDER BY id DESC LIMIT 1")
+assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 1
+assert Image.open(appmod.db.PHOTO_DIR / f"{row['file']}.jpg").size == (1200, 1600)
+assert max(Image.open(appmod.db.PHOTO_DIR / f"{row['file']}_t.jpg").size) <= 420
+thumb = ok(c6.get(f"/photo/{row['id']}/thumb"))
+assert thumb.headers.get("content-encoding") is None and thumb.headers["content-type"] == "image/jpeg"   # photos aren't re-gzipped
+
+# iPhone HEIC upload still works with the lazily registered decoder
+import pillow_heif  # noqa: E402
+pillow_heif.register_heif_opener()
+bh = io.BytesIO(); Image.new("RGB", (800, 1000), "teal").save(bh, "HEIF")
+ok(c6.post("/photos/upload", data={"date": str(today()), "tag": "progress"}, files=[("photos", ("IMG_1.HEIC", bh.getvalue(), "image/heic"))]), 303)
+assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 2
 print("ALL OK")

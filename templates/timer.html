@@ -42,7 +42,7 @@
 {% include "_stage.html" %}
 {% endblock %}
 {% block scripts %}
-<script src="/static/guide.js?v=1"></script>
+<script src="/static/guide.js?v={{ ASSET_V }}"></script>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);

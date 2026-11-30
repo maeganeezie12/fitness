@@ -1,6 +1,7 @@
 import calendar
 import hmac
 import io
+import math
 import time
 import uuid
 from collections import defaultdict
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image, ImageOps
 from starlette.datastructures import UploadFile
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 import config
@@ -20,14 +22,47 @@ import db
 import logic
 from logic import PHOTO_TAGS, TYPES, num, parse_date, today
 
-try:  # iPhone photos are often HEIC
-    from pillow_heif import register_heif_opener
-    register_heif_opener()
-except ImportError:  # pragma: no cover
-    pass
+_heif_ready = False
+
+
+def _register_heif():
+    """iPhone photos are often HEIC. Registered on first upload, not at startup, to save idle memory."""
+    global _heif_ready
+    if _heif_ready:
+        return
+    _heif_ready = True
+    try:
+        from pillow_heif import register_heif_opener
+        register_heif_opener()
+    except ImportError:  # pragma: no cover
+        pass
+
 
 Image.MAX_IMAGE_PIXELS = 60_000_000
 MAX_UPLOAD = 30 * 1024 * 1024
+
+class CachedStatic(StaticFiles):
+    """Static files referenced as ?v=<version> never change for that version, so browsers can keep them forever."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code == 200 and b"v=" in scope.get("query_string", b""):
+            r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
+
+
+class SmartGZip:
+    """gzip HTML/CSS/JS/JSON (the photos page alone is ~280 KB of HTML) but never re-compress photos or icons."""
+
+    def __init__(self, app):
+        self.app = app
+        self.gz = GZipMiddleware(app, minimum_size=600, compresslevel=5)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and not scope["path"].startswith(("/photo/", "/static/icon")):
+            return await self.gz(scope, receive, send)
+        return await self.app(scope, receive, send)
+
 
 db.init()
 # Older rows may use activity types that no longer exist (cardio, yoga, walk): fold them into "other".
@@ -45,7 +80,8 @@ def fold_photo_tags():
 fold_photo_tags()
 app = FastAPI(title="Fitness Tracker", docs_url=None, redoc_url=None, openapi_url=None)
 templates = Jinja2Templates(directory=str(config.BASE / "templates"))
-templates.env.globals.update(TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
+ASSET_V = int(max(f.stat().st_mtime for f in (config.BASE / "static").iterdir()))  # changes whenever a static file does
+templates.env.globals.update(ASSET_V=ASSET_V, TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
 templates.env.filters.update(dlabel=logic.dlabel, pace=logic.fmt_pace, dur=logic.fmt_dur, exsum=logic.ex_summary,
                              ftime=logic.fmt_time)
 
@@ -75,7 +111,8 @@ async def auth_mw(request: Request, call_next):
 
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET, max_age=60 * 60 * 24 * 30,
                    same_site="lax", https_only=config.HTTPS_ONLY)
-app.mount("/static", StaticFiles(directory=str(config.BASE / "static")), name="static")
+app.add_middleware(SmartGZip)
+app.mount("/static", CachedStatic(directory=str(config.BASE / "static")), name="static")
 
 
 def client_ip(request):
@@ -236,17 +273,22 @@ def save_photos(files, d, tag, caption="", workout_id=None):
         data = up.file.read(MAX_UPLOAD + 1)
         if not data or len(data) > MAX_UPLOAD:
             continue
+        _register_heif()
         try:
-            im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+            im = Image.open(io.BytesIO(data))
+            if im.format == "JPEG" and max(im.size) > 1600:
+                s = 1600 / max(im.size)        # ask for the exact size we will keep, so JPEG decoding can scale
+                im.draft("RGB", (math.ceil(im.width * s), math.ceil(im.height * s)))  # 4032x3024 decodes at half size
+            im = ImageOps.exif_transpose(im).convert("RGB")
         except Exception:
             continue
+        del data
         name = uuid.uuid4().hex
-        full = im.copy()
-        full.thumbnail((1600, 1600))
-        full.save(db.PHOTO_DIR / f"{name}.jpg", quality=85)
-        thumb = im.copy()
-        thumb.thumbnail((420, 420))
-        thumb.save(db.PHOTO_DIR / f"{name}_t.jpg", quality=80)
+        im.thumbnail((1600, 1600))              # shrink in place (no extra full-size copy)
+        im.save(db.PHOTO_DIR / f"{name}.jpg", quality=85)
+        im.thumbnail((420, 420))                # the thumbnail comes from the already-small image
+        im.save(db.PHOTO_DIR / f"{name}_t.jpg", quality=80)
+        im.close()
         db.x("INSERT INTO photos(file,date,tag,caption,workout_id) VALUES(?,?,?,?,?)",
              (name, d.isoformat(), tag, caption, workout_id))
         n += 1
@@ -534,10 +576,19 @@ def garmin_page(request: Request, msg: str = "", ok: int = 1):
 
 @app.post("/garmin/sync")
 def garmin_do_sync():
-    import garmin_sync  # a plain `def` route: FastAPI runs it in a worker thread, so a slow sync won't block the app
-    res = garmin_sync.run_sync(days=14)
-    text = res["summary"] if res["ok"] else res["error"]
-    return RedirectResponse(f"/garmin?ok={int(res['ok'])}&msg={quote(text)}", status_code=303)
+    """Runs the sync as a separate process: the Garmin libraries need ~50-80 MB, which the web app shouldn't keep."""
+    import subprocess
+    import sys
+    try:
+        p = subprocess.run([sys.executable, str(config.BASE / "garmin_sync.py"), "sync"], capture_output=True,
+                           text=True, timeout=300, cwd=str(config.BASE))
+        lines = (p.stdout or "").strip().splitlines()
+        ok = p.returncode == 0
+        text = (lines[-1] if lines else "") or (p.stderr or "").strip()[-200:] or "Sync failed."
+        text = text.removeprefix("ERROR: ")
+    except subprocess.TimeoutExpired:
+        ok, text = False, "The sync took longer than 5 minutes and was stopped. Try again."
+    return RedirectResponse(f"/garmin?ok={int(ok)}&msg={quote(text)}", status_code=303)
 
 
 @app.get("/best-efforts")

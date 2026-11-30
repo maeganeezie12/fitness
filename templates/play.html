@@ -17,7 +17,7 @@
 <script type="application/json" id="wdata">{{ data|tojson }}</script>
 {% endblock %}
 {% block scripts %}
-<script src="/static/guide.js?v=1"></script>
+<script src="/static/guide.js?v={{ ASSET_V }}"></script>
 <script>
 (function () {
   const go = document.getElementById('go');
