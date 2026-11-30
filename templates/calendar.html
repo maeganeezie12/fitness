@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ label }} · Fitness{% endblock %}
+{% block body %}
+<header class="cal-head">
+  <a href="/calendar?m={{ prev }}" class="navbtn" aria-label="Previous month">‹</a>
+  <h1>{{ label }}</h1>
+  <a href="/calendar?m={{ next }}" class="navbtn" aria-label="Next month">›</a>
+</header>
+<p class="muted center">{{ stats.days }} active days · {{ stats.n }} workouts{% if stats.km %} · {{ '%.1f'|format(stats.km) }} km{% endif %}</p>
+
+<div class="cal">
+  {% for n in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="dow">{{ n }}</div>{% endfor %}
+  {% for wk in weeks %}{% for d in wk %}
+    {% set items = by_day.get(d.isoformat(), []) %}
+    <a class="day{{ ' other' if d.month != month }}{{ ' today' if d == today }}" href="/day/{{ d.isoformat() }}">
+      <span class="num">{{ d.day }}</span>
+      <span class="icons">
+        {% for w in items[:4] %}<i class="ic t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{% endfor %}
+      </span>
+      {% if d.isoformat() in photo_days %}<b class="pdot" title="Photo"></b>{% endif %}
+    </a>
+  {% endfor %}{% endfor %}
+</div>
+
+<div class="legend">
+  {% for k, t in TYPES.items() %}<span><i class="ic sm t-{{ k }}">{{ t.icon }}</i>{{ t.label }}</span>{% endfor %}
+  <span><i class="ic sm planned t-other">·</i>Planned</span><span><b class="pdot static"></b>Photo</span>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Garmin · Fitness{% endblock %}
+{% block body %}
+<h1>⌚ Garmin</h1>
+
+{% if msg %}<section class="card {{ 'ok-note' if ok else 'err-note' }}"><p style="margin:0">{{ msg }}</p></section>{% endif %}
+
+<section class="card">
+  <p><b>Status:</b> {{ 'Connected' if connected else 'Not connected' }}</p>
+  <p class="muted">{{ n }} activities imported · last sync: {{ last|replace('T', ' ') if last else 'never' }}</p>
+  {% if result %}<p class="muted small">{{ result }}</p>{% endif %}
+  {% if connected %}
+  <form method="post" action="/garmin/sync"><button class="btn primary" id="sync-btn">Sync now (last 14 days)</button></form>
+  {% endif %}
+</section>
+
+{% if not connected %}
+<section class="card">
+  <h2>Connect</h2>
+  <p>Garmin needs a one-time login (it handles 2-step verification). Run this in a terminal on the machine that hosts the app:</p>
+  <pre>python garmin_sync.py login</pre>
+  <p class="muted small">Your password is typed into the terminal, never saved. Only a session token is stored, in the <code>garmin_tokens</code> folder.
+  On the server, log in on your PC first, then copy that folder across (see the README).</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>How syncing works</h2>
+  <ul class="muted small">
+    <li>New Garmin activities appear as done workouts, matched to Abs / Run / Pickleball / Badminton / Strength / Surf (anything else becomes Other).</li>
+    <li>If you planned a workout of the same type that day, Garmin completes it instead of adding a duplicate.</li>
+    <li>If you already logged it by hand (same type, day and a similar distance), it's linked, not duplicated.</li>
+    <li>Runs get exact fastest 1K / 5K / 10K / half-marathon times in Best efforts.</li>
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const f = document.querySelector('form[action="/garmin/sync"]');
+if (f) f.addEventListener('submit', () => { const b = document.getElementById('sync-btn'); b.disabled = true; b.textContent = 'Syncing…'; });
+</script>
+{% endblock %}

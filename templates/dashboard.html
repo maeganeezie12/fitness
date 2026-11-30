@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "macros.html" import row %}
+{% block body %}
+<header class="top">
+  <div><h1>{{ today|dlabel }}</h1><p class="muted">{{ week_done }} of {{ week_total }} workouts done this week</p></div>
+  <div class="streak" title="Best: {{ longest }} days">🔥 {{ streak }}<small>day streak</small></div>
+</header>
+
+{% if goals %}
+<section class="card">
+  <h2>Goals</h2>
+  {% for g in goals %}
+  <div class="goal">
+    <div class="goal-head"><span>{{ g.title }}</span>
+      <b>{{ '%g'|format(g.value|round(1)) }} / {{ '%g'|format(g.target) }}{{ ' km' if g.metric == 'km' else (' min' if g.metric == 'min' else '') }}{% if g.done %} ✅{% endif %}</b></div>
+    <div class="bar"><i style="width:{{ g.pct }}%"></i></div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Log a workout</h2>
+  <div class="tiles">
+    {% for k in HOME_TYPES %}
+    <a class="tile t-{{ k }}" href="/workout/new?type={{ k }}&date={{ today.isoformat() }}&status=done"><i class="ic">{{ TYPES[k].icon }}</i><span>{{ TYPES[k].label }}</span></a>
+    {% endfor %}
+  </div>
+  {% if presets %}
+  <h2>Or start a preset</h2>
+  <div class="chips">
+    {% for p in presets %}<a class="chip" href="/workout/new?preset={{ p.id }}&date={{ today.isoformat() }}&status=done"><i class="ic sm t-{{ p.type }}">{{ TYPES[p.type].icon }}</i>{{ p.name }}</a>{% endfor %}
+    <a class="chip ghost" href="/timer">⏱ Timer</a>
+  </div>
+  {% endif %}
+</section>
+
+{% if efforts %}
+<section class="card">
+  <div class="row-between"><h2>🏅 Best efforts</h2><a href="/records#best-efforts" class="link">All</a></div>
+  <div class="stats efforts-mini">
+    {% for x in efforts %}<div><b>{{ x.minutes|ftime }}</b><small>{{ x.label }}{% if not x.exact %} (est.){% endif %}</small></div>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="row-between"><h2>This week</h2><a href="/plan" class="link">＋ Plan</a></div>
+  {% for day in days %}
+  <div class="week-day {{ 'is-today' if day.date == today }}">
+    <a class="wd-label" href="/day/{{ day.date.isoformat() }}">{{ day.date|dlabel }}</a>
+    {% if day['items'] %}
+      {% for w in day['items'] %}{{ row(w, today) }}{% endfor %}
+    {% else %}<p class="muted rest">{{ 'Nothing planned' if day.date >= today else 'Rest day' }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

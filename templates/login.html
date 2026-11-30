@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Fitness{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="logo">🔥</div>
+  <h1>Fitness</h1>
+  <form method="post" action="/login" class="card form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Password<input type="password" name="password" autocomplete="current-password" autofocus required></label>
+    {% if error %}<p class="err">{{ error }}</p>{% endif %}
+    <button class="btn primary">Sign in</button>
+  </form>
+</div>
+{% endblock %}

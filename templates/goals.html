@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Goals · Fitness{% endblock %}
+{% block body %}
+<h1>Goals</h1>
+{% for g in goals %}
+<section class="card">
+  <div class="goal">
+    <div class="goal-head"><span>{{ g.title }}</span>
+      <b>{{ '%g'|format(g.value|round(1)) }} / {{ '%g'|format(g.target) }}{% if g.done %} ✅{% endif %}</b></div>
+    <div class="bar"><i style="width:{{ g.pct }}%"></i></div>
+    <p class="muted small">{{ g.start|dlabel }} – {{ g.end|dlabel }}</p>
+  </div>
+  <form method="post" action="/goals/{{ g.id }}/delete" onsubmit="return confirm('Delete this goal?')"><button class="link danger-text">Delete</button></form>
+</section>
+{% else %}<p class="muted">No goals yet. Add one below, e.g. "3 abs workouts per week".</p>{% endfor %}
+
+<h2>New goal</h2>
+<form method="post" action="/goals/save" class="card form">
+  <div class="two">
+    <label>Target<input type="number" name="target" step="any" min="0.1" inputmode="decimal" required placeholder="3"></label>
+    <label>Measured in<select name="metric"><option value="count">Workouts</option><option value="km">Kilometres</option><option value="min">Minutes</option></select></label>
+  </div>
+  <div class="two">
+    <label>Activity<select name="type"><option value="any">Any</option>{% for k, t in TYPES.items() %}<option value="{{ k }}">{{ t.icon }} {{ t.label }}</option>{% endfor %}</select></label>
+    <label>Per<select name="period"><option value="week">Week</option><option value="month">Month</option></select></label>
+  </div>
+  <label>Name (optional)<input name="title" placeholder="Auto-generated if blank"></label>
+  <button class="btn primary">Add goal</button>
+</form>
+{% endblock %}

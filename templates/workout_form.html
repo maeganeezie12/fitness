@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import ex_row %}
+{% block title %}{{ 'Edit' if w.id else 'Log' }} workout · Fitness{% endblock %}
+{% block body %}
+<h1>{{ 'Edit workout' if w.id else 'Log workout' }}</h1>
+<form method="post" action="/workout/save" enctype="multipart/form-data" class="card form">
+  <input type="hidden" name="id" value="{{ w.id or '' }}">
+  <input type="hidden" name="preset_id" value="{{ w.preset_id or '' }}">
+  <div class="two">
+    <label>Date<input type="date" name="date" value="{{ w.date }}" required></label>
+    <label>Type<select name="type">{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == w.type }}>{{ t.icon }} {{ t.label }}</option>{% endfor %}</select></label>
+  </div>
+  <label>Title<input name="title" value="{{ w.title }}" placeholder="e.g. Core Basics, Morning run"></label>
+  <div class="seg">
+    <label><input type="radio" name="status" value="done" {{ 'checked' if w.status == 'done' }}><span>✓ Done</span></label>
+    <label><input type="radio" name="status" value="planned" {{ 'checked' if w.status == 'planned' }}><span>🗓 Planned</span></label>
+  </div>
+  <div class="two">
+    <label>Distance (km)<input type="number" step="0.01" min="0" inputmode="decimal" name="distance_km" value="{{ w.distance_km or '' }}"></label>
+    <label>Duration (min)<input type="number" step="0.1" min="0" inputmode="decimal" name="duration_min" value="{{ w.duration_min or '' }}"></label>
+  </div>
+
+  <h2>Exercises</h2>
+  <div class="ex-head"><span>Exercise</span><span>Sets</span><span>Reps</span><span>Secs</span><span></span></div>
+  <div id="rows">{% for e in exercises %}{{ ex_row(e) }}{% endfor %}</div>
+  <button type="button" class="btn ghost" id="add-row">＋ Add exercise</button>
+
+  <label>Notes<textarea name="notes" rows="3" placeholder="How did it feel?">{{ w.notes }}</textarea></label>
+
+  {% if photos %}<div class="grid">{% for p in photos %}<a href="/photo/{{ p.id }}/full" target="_blank"><img src="/photo/{{ p.id }}/thumb" alt="Workout photo"></a>{% endfor %}</div>{% endif %}
+  <label>Add photos<input type="file" name="photos" accept="image/*" multiple></label>
+
+  <button class="btn primary">Save</button>
+</form>
+{% if w.id and exercises %}<a class="btn" href="/workout/{{ w.id }}/play">🎧 Start guided workout</a>{% endif %}
+{% if w.id %}
+<form method="post" action="/workout/{{ w.id }}/delete" onsubmit="return confirm('Delete this workout?')">
+  <button class="btn danger">Delete workout</button>
+</form>
+{% endif %}
+<template id="row-tpl">{{ ex_row({}) }}</template>
+{% endblock %}

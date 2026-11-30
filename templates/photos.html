@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Photos · Fitness{% endblock %}
+{% block body %}
+<h1>Photos</h1>
+
+{% if compare and not tag %}
+<section class="card">
+  <h2>Progress</h2>
+  <div class="compare">
+    {% for p in compare %}<figure><a href="/photo/{{ p.id }}/full" target="_blank"><img src="/photo/{{ p.id }}/thumb" alt="Progress photo"></a><figcaption>{{ p.date|dlabel }}</figcaption></figure>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="chips">
+  <a class="chip {{ '' if tag else 'on' }}" href="/photos">All</a>
+  {% for t in PHOTO_TAGS %}<a class="chip {{ 'on' if tag == t }}" href="/photos?tag={{ t }}">{{ t|capitalize }}</a>{% endfor %}
+</div>
+
+<details class="card top-gap" {{ 'open' if not total }}>
+  <summary>＋ Upload photos</summary>
+  <form method="post" action="/photos/upload" enctype="multipart/form-data" class="form">
+    <input type="file" name="photos" accept="image/*" multiple required>
+    <div class="two">
+      <label>Date<input type="date" name="date" value="{{ today.isoformat() }}"></label>
+      <label>Tag<select name="tag">{% for t in PHOTO_TAGS %}<option {{ 'selected' if t == (tag or 'progress') }}>{{ t }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Activity (optional, overrides the date)
+      <select name="workout_id">
+        <option value="">Not linked to an activity</option>
+        {% for w in recent %}<option value="{{ w.id }}">{{ w.date|dlabel }} · {{ TYPES[w.type].icon }} {{ w.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <input name="caption" placeholder="Caption (optional)">
+    <button class="btn primary">Upload</button>
+  </form>
+</details>
+
+{% for month, days in groups.items() %}
+<h2>{{ month }}</h2>
+{% for d, items in days.items() %}
+<div class="photo-day">
+  <div class="photo-day-head">
+    <a href="/day/{{ d }}" class="link">{{ d|dlabel }}</a>
+    <span class="acts">
+      {% for w in by_day.get(d, []) %}<span class="act"><i class="ic sm t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{{ w.title }}</span>{% endfor %}
+    </span>
+  </div>
+  <div class="grid">
+    {% for p in items %}
+    <figure>
+      <a href="/photo/{{ p.id }}/full" target="_blank"><img loading="lazy" src="/photo/{{ p.id }}/thumb" alt="{{ p.tag }} photo"></a>
+      <figcaption>
+        {% if p.w_title %}<span class="act"><i class="ic sm t-{{ p.w_type }}">{{ TYPES[p.w_type].icon }}</i>{{ p.w_title }}</span><br>{% endif %}
+        {{ p.tag }}{% if p.caption %} · {{ p.caption }}{% endif %}
+        <form method="post" action="/photo/{{ p.id }}/delete" onsubmit="return confirm('Delete this photo?')"><input type="hidden" name="back" value="/photos{{ '?tag=' ~ tag if tag }}"><button class="link danger-text">Delete</button></form>
+      </figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+{% else %}<p class="muted">No photos yet.</p>{% endfor %}
+{% endblock %}

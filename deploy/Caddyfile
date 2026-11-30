@@ -1,0 +1,9 @@
+# Replace with your (sub)domain. Its DNS A record must point at the server.
+# Caddy fetches and renews the HTTPS certificate automatically.
+fit.example.com {
+    encode gzip
+    request_body {
+        max_size 40MB
+    }
+    reverse_proxy 127.0.0.1:8090
+}

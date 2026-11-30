@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Plan · Fitness{% endblock %}
+{% block body %}
+<h1>Plan workouts</h1>
+<p class="muted">Pick a preset and the days you want to do it. Each one lands in your calendar as a checklist item you can tick off.</p>
+<form method="post" action="/plan" class="card form">
+  <label>Preset
+    <select name="preset_id" required>
+      {% for p in presets %}<option value="{{ p.id }}" {{ 'selected' if p.id == sel }}>{{ TYPES[p.type].icon }} {{ p.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="field"><span class="lbl">Repeat on</span>
+    <div class="days">
+      {% for n in weekdays %}<label class="daybtn"><input type="checkbox" name="wd" value="{{ loop.index0 }}"><span>{{ n }}</span></label>{% endfor %}
+    </div>
+  </div>
+  <div class="two">
+    <label>Starting<input type="date" name="start" value="{{ start }}"></label>
+    <label>For (weeks)<input type="number" name="weeks" value="4" min="1" max="26" inputmode="numeric"></label>
+  </div>
+  <button class="btn primary">Add to calendar</button>
+</form>
+{% endblock %}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Fitness{% endblock %}</title>
+<meta name="theme-color" content="#fc4c02">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fitness">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/static/style.css?v=1">
+<style>{% for k, t in TYPES.items() %}.t-{{ k }}{--tc:{{ t.color }}}{% endfor %}</style>
+</head>
+<body>
+<main class="wrap">{% block body %}{% endblock %}</main>
+{% if request.session.get('auth') %}
+<nav class="tabs">
+  <a href="/" class="{{ 'on' if request.url.path == '/' }}"><span>🏠</span>Home</a>
+  <a href="/calendar" class="{{ 'on' if request.url.path.startswith(('/calendar', '/day')) }}"><span>📅</span>Calendar</a>
+  <a href="/workout/new" class="add"><span>＋</span></a>
+  <a href="/photos" class="{{ 'on' if request.url.path.startswith('/photo') }}"><span>📷</span>Photos</a>
+  <a href="/more" class="{{ 'on' if request.url.path in ('/more', '/goals', '/records', '/presets', '/plan') }}"><span>☰</span>More</a>
+</nav>
+{% endif %}
+<script src="/static/app.js?v=1"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

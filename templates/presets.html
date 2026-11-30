@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Presets · Fitness{% endblock %}
+{% block body %}
+<div class="row-between"><h1>Preset workouts</h1><a class="btn small primary" href="/preset/new">＋ New</a></div>
+{% for p in presets %}
+<section class="card">
+  <div class="row-between">
+    <div class="item-main"><i class="ic t-{{ p.type }}">{{ TYPES[p.type].icon }}</i>
+      <span class="item-text"><b>{{ p.name }}</b><small>{{ p.n_ex }} exercises{% if p.notes %} · {{ p.notes }}{% endif %}</small></span></div>
+    <a class="link" href="/preset/{{ p.id }}">Edit</a>
+  </div>
+  <div class="chips top-gap">
+    <a class="chip" href="/workout/new?preset={{ p.id }}&date={{ today.isoformat() }}&status=done">▶ Start today</a>
+    {% if p.n_ex %}<form method="post" action="/preset/{{ p.id }}/play" class="inline"><button class="chip">🎧 Guided</button></form>{% endif %}
+    <a class="chip" href="/plan?preset={{ p.id }}">🗓 Plan</a>
+  </div>
+</section>
+{% else %}<p class="muted">No presets yet.</p>{% endfor %}
+{% endblock %}

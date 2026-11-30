@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Fitness{% endblock %}
+{% block body %}
+<div class="gate">
+  {# Every letter is an identical submit button, so nothing in the page shows which ones matter. #}
+  <form method="post" action="/knock" class="wordmark" id="word">{% for ch in "Fitness" %}<button type="submit" name="k" value="{{ loop.index0 }}">{{ ch }}</button>{% endfor %}</form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('word').addEventListener('submit', async (e) => {
+  if (!e.submitter) return;            // no JS support for submitter: fall back to a normal form post
+  e.preventDefault();
+  try {
+    const r = await fetch('/knock', {
+      method: 'POST', headers: { 'X-Knock': '1' },
+      body: new URLSearchParams({ k: e.submitter.value }),
+    });
+    const j = await r.json();
+    if (j.entered) location.href = '/';
+    else if (j.next && j.next !== '/') location.href = j.next;
+  } catch (_) { /* stay put */ }
+});
+</script>
+{% endblock %}

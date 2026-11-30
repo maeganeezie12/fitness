@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "macros.html" import row %}
+{% block title %}{{ d|dlabel }} · Fitness{% endblock %}
+{% block body %}
+<header class="cal-head">
+  <a href="/day/{{ prev }}" class="navbtn" aria-label="Previous day">‹</a>
+  <h1>{{ d|dlabel }}{% if d == today %} <small class="pill">today</small>{% endif %}</h1>
+  <a href="/day/{{ next }}" class="navbtn" aria-label="Next day">›</a>
+</header>
+
+<section class="card">
+  {% for w in items %}{{ row(w, today) }}{% else %}<p class="muted">No workouts on this day yet.</p>{% endfor %}
+  <div class="chips top-gap">
+    <a class="chip ghost" href="/workout/new?date={{ d.isoformat() }}">＋ Log custom</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>{{ 'Plan' if d > today else 'Add' }} from a preset</h2>
+  <div class="chips">
+    {% for p in presets %}<a class="chip" href="/workout/new?preset={{ p.id }}&date={{ d.isoformat() }}"><i class="ic sm t-{{ p.type }}">{{ TYPES[p.type].icon }}</i>{{ p.name }}</a>{% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Photos</h2>
+  {% if photos %}
+  <div class="grid">
+    {% for p in photos %}
+    <figure>
+      <a href="/photo/{{ p.id }}/full" target="_blank"><img loading="lazy" src="/photo/{{ p.id }}/thumb" alt="{{ p.tag }} photo"></a>
+      <figcaption>{% if p.w_title %}<span class="act"><i class="ic sm t-{{ p.w_type }}">{{ TYPES[p.w_type].icon }}</i>{{ p.w_title }}</span>{% else %}{{ p.tag }}{% endif %}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/photos/upload" enctype="multipart/form-data" class="form top-gap">
+    <input type="hidden" name="date" value="{{ d.isoformat() }}">
+    <input type="hidden" name="back" value="/day/{{ d.isoformat() }}">
+    <input type="file" name="photos" accept="image/*" multiple required>
+    {% if items %}
+    <select name="workout_id" aria-label="Activity">
+      <option value="">Whole day (not tied to an activity)</option>
+      {% for w in items %}<option value="{{ w.id }}">{{ TYPES[w.type].icon }} {{ w.title }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <div class="two">
+      <select name="tag">{% for t in PHOTO_TAGS %}<option>{{ t }}</option>{% endfor %}</select>
+      <input name="caption" placeholder="Caption (optional)">
+    </div>
+    <button class="btn">Upload</button>
+  </form>
+</section>
+{% endblock %}

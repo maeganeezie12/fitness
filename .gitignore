@@ -1,0 +1,6 @@
+.env
+data/
+garmin_tokens/
+__pycache__/
+*.pyc
+.venv/
