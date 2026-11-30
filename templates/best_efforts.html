@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Best efforts · Fitness{% endblock %}
+{% block body %}
+<h1>🏅 Best efforts</h1>
+
+{% set ef = efforts %}
+<section class="card" id="best-efforts">
+  {% if ef.run or ef.longest_run or ef.sports or ef.abs %}
+  {% if ef.run or ef.longest_run %}
+  <h3>🏃 Running</h3>
+  <table class="efforts">
+    <tr class="muted"><td>Distance</td><td>Time</td><td>Pace</td><td>Date</td></tr>
+    {% for x in ef.run %}<tr>
+      <td>{{ x.label }}</td>
+      <td><b>{{ x.minutes|ftime }}</b>{% if not x.exact %} <span class="est" title="Estimated from the average pace of a longer run">est.</span>{% endif %}{% if x.new %} <span class="newpr">🏅 new</span>{% endif %}</td>
+      <td>{{ x.pace|pace }}</td>
+      <td class="muted"><a href="/workout/{{ x.w.id }}">{{ x.w.date|dlabel }}</a></td></tr>{% endfor %}
+    {% if ef.longest_run %}<tr>
+      <td>Longest run</td>
+      <td><b>{{ '%.2f'|format(ef.longest_run.w.distance_km) }} km</b>{% if ef.longest_run.new %} <span class="newpr">🏅 new</span>{% endif %}</td>
+      <td>{% if ef.longest_run.w.duration_min %}{{ ef.longest_run.w.duration_min|dur }}{% endif %}</td>
+      <td class="muted"><a href="/workout/{{ ef.longest_run.w.id }}">{{ ef.longest_run.w.date|dlabel }}</a></td></tr>{% endif %}
+  </table>
+  {% if ef.run %}<p class="muted small">Times from Garmin-synced runs are the true fastest segment. "est." times assume an even pace across a longer run you logged by hand.</p>{% endif %}
+  {% endif %}
+
+  {% if ef.sports %}
+  <h3>Longest sessions</h3>
+  <table>
+    {% for x in ef.sports %}<tr>
+      <td><i class="ic sm t-{{ x.type }}">{{ TYPES[x.type].icon }}</i> {{ TYPES[x.type].label }}</td>
+      <td><b>{{ x.w.duration_min|dur }}</b>{% if x.new %} <span class="newpr">🏅 new</span>{% endif %}</td>
+      <td class="muted"><a href="/workout/{{ x.w.id }}">{{ x.w.date|dlabel }}</a></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  {% if ef.abs %}
+  <h3>🔥 Abs</h3>
+  <table>
+    {% for x in ef.abs %}<tr>
+      <td>{{ x.label }}</td>
+      <td><b>{{ x.value }}</b>{% if x.new %} <span class="newpr">🏅 new</span>{% endif %}</td>
+      <td class="muted"><a href="/workout/{{ x.w.id }}">{{ x.w.date|dlabel }}</a></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% else %}
+  <p class="muted">Log a run with distance and time, or an ab session with timed holds, and your best efforts will show up here.</p>
+  {% endif %}
+</section>
+{% endblock %}

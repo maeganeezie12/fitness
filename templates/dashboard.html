@@ -35,15 +35,6 @@
   {% endif %}
 </section>
 
-{% if efforts %}
-<section class="card">
-  <div class="row-between"><h2>🏅 Best efforts</h2><a href="/records#best-efforts" class="link">All</a></div>
-  <div class="stats efforts-mini">
-    {% for x in efforts %}<div><b>{{ x.minutes|ftime }}</b><small>{{ x.label }}{% if not x.exact %} (est.){% endif %}</small></div>{% endfor %}
-  </div>
-</section>
-{% endif %}
-
 <section class="card">
   <div class="row-between"><h2>This week</h2><a href="/plan" class="link">＋ Plan</a></div>
   {% for day in days %}

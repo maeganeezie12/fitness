@@ -163,7 +163,7 @@ async def dashboard(request: Request):
         days.append({"date": d, "items": [r for r in rows if r["date"] == d.isoformat()]})
     cur, longest = logic.streaks(t)
     return render(request, "dashboard.html", days=days, goals=logic.goals_progress(t), streak=cur, longest=longest,
-                  presets=db.q("SELECT * FROM presets ORDER BY name"), efforts=logic.best_efforts()["run"],
+                  presets=db.q("SELECT * FROM presets ORDER BY name"),
                   week_done=sum(r["status"] == "done" for r in rows), week_total=len(rows))
 
 
@@ -530,6 +530,11 @@ def garmin_do_sync():
     res = garmin_sync.run_sync(days=14)
     text = res["summary"] if res["ok"] else res["error"]
     return RedirectResponse(f"/garmin?ok={int(res['ok'])}&msg={quote(text)}", status_code=303)
+
+
+@app.get("/best-efforts")
+async def best_efforts_page(request: Request):
+    return render(request, "best_efforts.html", efforts=logic.best_efforts())
 
 
 @app.get("/more")

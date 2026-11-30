@@ -113,7 +113,6 @@ def records():
             b["secs"] = (r["secs"], r["date"])
     rec["exercises"] = sorted(best.values(), key=lambda b: b["name"].lower())
 
-    rec["efforts"] = best_efforts()
 
     t = one("""SELECT COUNT(*) n, COUNT(DISTINCT date) days, COALESCE(SUM(distance_km),0) km,
                       COALESCE(SUM(duration_min),0) mins FROM workouts WHERE status='done'""")

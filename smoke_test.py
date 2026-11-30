@@ -46,7 +46,7 @@ assert "Log a workout" in ok(c.get("/")).text
 
 # pages render
 for p in ("/", "/calendar", f"/day/{today()}", "/workout/new", "/presets", "/preset/new", "/plan", "/goals",
-          "/photos", "/records", "/more", "/garmin", "/preset/1", "/workout/new?preset=1"):
+          "/photos", "/records", "/best-efforts", "/more", "/garmin", "/preset/1", "/workout/new?preset=1"):
     ok(c.get(p))
 
 # plan a preset on every weekday for 2 weeks, then tick one off
@@ -102,15 +102,19 @@ ok(c.post("/goals/save", data={"target": "50", "metric": "km", "type": "run", "p
 g = appmod.logic.goals_progress(today())
 assert len(g) == 2 and g[0]["value"] >= 2 and g[1]["value"] == 5.2, g
 rec = ok(c.get("/records")).text
-assert "Plank" in rec and "5.20 km" in rec and "5:29/km" in rec, rec[:2000]
+assert "Plank" in rec and "Exercise bests" in rec and "Best efforts" not in rec   # moved out of Records
+be = ok(c.get("/best-efforts")).text
+assert "5.20 km" in be and "5:29/km" in be, be[:2000]
 # best efforts: 5.2 km run in 28.5 min -> 5K is an estimate (27:24), 1K at 5:29, 10K/half not reached
-assert "Best efforts" in rec and "27:24" in rec and "est." in rec and "Half marathon" not in rec
-assert "Longest hold" in rec and "1:15" in rec  # 75 s plank
+assert "Best efforts" in be and "27:24" in be and "est." in be and "Half marathon" not in be
+assert "Longest hold" in be and "1:15" in be  # 75 s plank
 ok(c.post("/workout/save", data={"date": str(today()), "type": "pickleball", "title": "Pickleball", "status": "done",
                                   "duration_min": "90"}), 303)
-assert "Longest sessions" in ok(c.get("/records")).text and "1h 30m" in c.get("/records").text
+be = ok(c.get("/best-efforts")).text
+assert "Longest sessions" in be and "1h 30m" in be
 home = ok(c.get("/")).text
-assert "Best efforts" in home and "27:24" in home
+assert "Best efforts" not in home and "27:24" not in home          # not on Home any more
+assert "/best-efforts" in ok(c.get("/more")).text
 for k in ("Abs", "Run", "Pickleball", "Badminton", "Strength", "Surf"):
     assert f"<span>{k}</span>" in home, k
 assert "Cardio" not in home and "Yoga" not in home

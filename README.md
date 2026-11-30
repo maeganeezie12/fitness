@@ -19,7 +19,7 @@ then asks for that password. Putting Caddy basic auth or Tailscale in front is s
 - **Goals**: weekly/monthly targets by count, km or minutes, per activity type.
 - **Photos**: progress / selfie / workout tags, gallery by month, first-vs-latest progress comparison. HEIC (iPhone) supported.
 - **Best efforts**: fastest 1 km / 5 km / 10 km / half marathon (est. from average pace until Garmin sync), longest run,
-  longest session per sport, best plank hold and most reps. Also summarised on Home.
+  longest session per sport, best plank hold and most reps. Under More → Best efforts.
 - **Records**: per-exercise bests, streaks, totals.
 - **Guided workouts & timer**: ▶ on a planned workout (or 🎧 Guided on a preset) walks you through every set with a
   countdown. In the last 3 seconds it beeps and announces the next exercise out loud; rep exercises wait for Done.
