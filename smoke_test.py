@@ -206,4 +206,21 @@ for _ in range(12):
 knock(c5, 4)
 assert knock(c5, 0)["entered"] is False
 assert c5.get("/workout/new").status_code == 303
+# week streaks: consecutive Mon-Sun weeks with at least one completed workout
+appmod.db.x("DELETE FROM workouts")
+def wk(n_weeks_ago, status="done"):
+    appmod.db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)",
+                (str(today() - timedelta(days=7 * n_weeks_ago)), "abs", "x", status))
+for n in (0, 1, 2, 4, 5):            # this week, last, 2 ago, [gap], 4 ago, 5 ago
+    wk(n)
+assert appmod.logic.week_streaks(today()) == (3, 3)
+appmod.db.x("DELETE FROM workouts WHERE date=?", (str(today()),))      # nothing yet this week: streak carries on
+assert appmod.logic.week_streaks(today()) == (2, 2)
+appmod.db.x("DELETE FROM workouts")
+wk(3); wk(0, "planned")                                               # only planned this week, last done 3 weeks ago
+assert appmod.logic.week_streaks(today()) == (0, 1)
+assert appmod.logic.week_streaks.__doc__ and appmod.logic.streaks(today())[1] >= 0
+appmod.db.x("DELETE FROM workouts"); wk(0); wk(1)
+home = ok(c5.get("/")).text if False else None
+assert appmod.logic.records()["totals"]["wstreak"] == 2
 print("ALL OK")

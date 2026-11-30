@@ -170,7 +170,8 @@ async def dashboard(request: Request):
         d = ws + timedelta(days=i)
         days.append({"date": d, "items": [r for r in rows if r["date"] == d.isoformat()]})
     cur, longest = logic.streaks(t)
-    return render(request, "dashboard.html", days=days, goals=logic.goals_progress(t), streak=cur, longest=longest,
+    wcur, wlongest = logic.week_streaks(t)
+    return render(request, "dashboard.html", days=days, goals=logic.goals_progress(t), streak=cur, longest=longest, wstreak=wcur, wlongest=wlongest,
                   week_done=sum(r["status"] == "done" for r in rows), week_total=len(rows))
 
 

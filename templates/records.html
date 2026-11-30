@@ -10,7 +10,9 @@
     <div><b>{{ r.totals.days }}</b><small>active days</small></div>
     <div><b>{{ '%.1f'|format(r.totals.km) }}</b><small>km</small></div>
     <div><b>{{ r.totals.streak }}</b><small>day streak</small></div>
-    <div><b>{{ r.totals.longest }}</b><small>best streak</small></div>
+    <div><b>{{ r.totals.longest }}</b><small>best day streak</small></div>
+    <div><b>{{ r.totals.wstreak }}</b><small>week streak</small></div>
+    <div><b>{{ r.totals.wlongest }}</b><small>best week streak</small></div>
     <div><b>{{ (r.totals.mins / 60)|round(1) }}</b><small>hours</small></div>
   </div>
 </section>

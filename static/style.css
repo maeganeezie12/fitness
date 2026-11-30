@@ -23,7 +23,8 @@ a{color:inherit;text-decoration:none}
 .card h2:first-child{margin-top:0}
 
 /* streak */
-.streak{text-align:center;font-weight:700;font-size:1.4rem;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 12px}
+.streaks{display:flex;gap:8px}
+.streak{text-align:center;font-weight:700;font-size:1.25rem;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 12px}
 .streak small{display:block;font-size:.65rem;font-weight:500;color:var(--muted)}
 
 /* buttons */
@@ -128,7 +129,7 @@ details summary{cursor:pointer;font-weight:600}
 details .form{margin-top:10px}
 
 /* records */
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px;text-align:center}
 .stats b{display:block;font-size:1.4rem} .stats small{color:var(--muted);font-size:.72rem}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}

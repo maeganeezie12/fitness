@@ -71,6 +71,28 @@ def streaks(d: date):
     return cur, longest
 
 
+def week_streaks(d: date):
+    """(current, longest) consecutive Monday-Sunday weeks with at least one completed workout.
+    Like the day streak, the current week doesn't break the streak just because you haven't trained yet:
+    if this week has nothing so far, the count carries on from last week."""
+    mondays = sorted({(date.fromisoformat(r["date"]) - timedelta(days=date.fromisoformat(r["date"]).weekday()))
+                      for r in q("SELECT DISTINCT date FROM workouts WHERE status='done'")})
+    if not mondays:
+        return 0, 0
+    longest = run = 1
+    for a, b in zip(mondays, mondays[1:]):
+        run = run + 1 if (b - a).days == 7 else 1
+        longest = max(longest, run)
+    s = set(mondays)
+    this_week = d - timedelta(days=d.weekday())
+    cursor = this_week if this_week in s else this_week - timedelta(days=7)
+    cur = 0
+    while cursor in s:
+        cur += 1
+        cursor -= timedelta(days=7)
+    return cur, longest
+
+
 def goals_progress(d: date):
     out = []
     for g in q("SELECT * FROM goals WHERE active=1 ORDER BY id"):
@@ -117,8 +139,9 @@ def records():
     t = one("""SELECT COUNT(*) n, COUNT(DISTINCT date) days, COALESCE(SUM(distance_km),0) km,
                       COALESCE(SUM(duration_min),0) mins FROM workouts WHERE status='done'""")
     cur, longest = streaks(today())
+    wcur, wlongest = week_streaks(today())
     rec["totals"] = {"workouts": t["n"], "days": t["days"], "km": t["km"], "mins": t["mins"],
-                     "streak": cur, "longest": longest}
+                     "streak": cur, "longest": longest, "wstreak": wcur, "wlongest": wlongest}
     return rec
 
 
