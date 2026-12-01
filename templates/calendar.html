@@ -16,8 +16,11 @@
     <a class="day{{ ' other' if d.month != month }}{{ ' today' if d == today }}{{ ' has-photo' if pid }}" href="/day/{{ d.isoformat() }}"{% if pid %} style="background-image:url('/photo/{{ pid }}/thumb')"{% endif %}>
       <span class="num">{{ d.day }}</span>
       <span class="icons">
-        {% if pid %}{% for w in items[:6] %}<i class="dot t-{{ w.type }} {{ w.status }}" title="{{ TYPES[w.type].label }}"></i>{% endfor %}
-        {% else %}{% for w in items[:4] %}<i class="ic t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{% endfor %}{% endif %}
+        {% set cap = 5 if pid else 4 %}
+        {% set shown = items if items|length <= cap else items[:cap - 1] %}
+        {% if pid %}{% for w in shown %}<i class="dot t-{{ w.type }} {{ w.status }}" title="{{ TYPES[w.type].label }}"></i>{% endfor %}
+        {% else %}{% for w in shown %}<i class="ic t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{% endfor %}{% endif %}
+        {% if items|length > cap %}<i class="more">+{{ items|length - shown|length }}</i>{% endif %}
       </span>
     </a>
   {% endfor %}{% endfor %}

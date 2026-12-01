@@ -148,6 +148,16 @@ tomorrow_cell = plain[1].split("</a>")[0]
 assert "has-photo" not in plain[0].rsplit("<a", 1)[1] and 'class="ic t-' in tomorrow_cell   # no photo: normal icons
 assert "pdot" not in cal
 
+# ---------------------------------------------------------------- narrow screens: calendar columns can't be stretched by busy days
+busy = today() - timedelta(days=9)
+for t in ("abs", "run", "pickleball", "badminton", "strength", "surf"):
+    db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(busy), t, t, "done", 60))
+cal_html = ok(c.get(f"/calendar?m={busy.strftime('%Y-%m')}")).text
+cell = cal_html.split(f'href="/day/{busy}"')[1].split("</a>")[0]
+assert cell.count('class="ic t-') == 3 and 'class="more">+3</i>' in cell, cell          # 3 icons + "+3", never overflowing
+css0 = ok(c.get("/static/style.css")).text
+assert "repeat(7,minmax(0,1fr))" in css0 and ".day{position:relative;min-width:0;min-height:0;overflow:hidden" in css0
+
 # ---------------------------------------------------------------- cardio: old "Other" workouts get the cardio icon
 db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)", (str(today() - timedelta(days=2)), "other", "Morning Cardio", "done"))
 db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)", (str(today() - timedelta(days=2)), "other", "Gym session", "done"))
