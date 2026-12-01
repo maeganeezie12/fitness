@@ -3,9 +3,12 @@
 {% block body %}
 <header class="top">
   <div><h1>{{ today|dlabel }}</h1><p class="muted">{{ week_done }} of {{ week_total }} workouts done this week</p></div>
-  <div class="streaks">
-    <div class="streak" title="Best: {{ longest }} days">🔥 {{ streak }}<small>day streak</small></div>
-    <div class="streak" title="Best: {{ wlongest }} weeks">📆 {{ wstreak }}<small>week streak</small></div>
+  <div class="streak-box" title="Day streak {{ streak }} (best {{ longest }}) · Week streak {{ wstreak }} (best {{ wlongest }})">
+    <span class="streak-emoji">🔥</span>
+    <div class="streak-grid">
+      <span>D</span><span>W</span>
+      <b>{{ streak }}</b><b>{{ wstreak }}</b>
+    </div>
   </div>
 </header>
 

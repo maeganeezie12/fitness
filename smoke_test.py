@@ -177,7 +177,10 @@ assert "Best efforts" not in home and "28:51" not in home and "Or start a preset
 for k in ("Abs", "Run", "Pickleball", "Badminton", "Strength", "Surf"):
     assert f"<span>{k}</span>" in home, k
 assert 'class="other-btn"' in home and 'value="other">⭐ Other' in home
-assert "day streak" in home and "week streak" in home
+head = home.split("</header>")[0]
+assert 'class="streak-box"' in head and "<span>D</span><span>W</span>" in head      # one box: D and W over the numbers
+assert head.count("🔥") == 1 and "📆" not in head                                   # a single emoji
+assert re.search(r'<b>\d+</b><b>\d+</b>', head)
 assert appmod.logic.streaks(today())[0] >= 1
 
 # ---------------------------------------------------------------- presets are just name + category now
