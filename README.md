@@ -33,8 +33,8 @@ Your own home-screen icon: `python make_icons.py my-picture.png` writes `static/
 Home Screen, so delete the old one and Add to Home Screen again. Without them the app uses the plain yellow `icon-*.png`.
 
 ## Garmin sync
-Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf, Paddleboard, Cardio; anything else becomes Other). Stand-up paddling
-that Strava/Garmin files under Surf is recognised by its name (SUP / stand up / paddleboard / paddling).
+Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf, Cardio; anything else becomes Other). All stand-up paddling (SUP) is
+logged as Surf.
 A planned workout of the same type on that day is completed by the Garmin activity, and a matching hand-logged one is
 linked, so nothing is duplicated. Runs also get **exact** fastest 1 km / 5 km / 10 km / half-marathon times from Garmin's
 per-sample data (shown in Best efforts).

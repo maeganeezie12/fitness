@@ -280,19 +280,20 @@ Image.new("RGB", (800, 1000), "teal").save(bh, "HEIF")
 ok(c6.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("IMG_1.HEIC", bh.getvalue(), "image/heic"))]), 303)
 assert db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 2     # iPhone HEIC still works
 
-# ---------------------------------------------------------------- stand up paddling is its own type
-assert appmod.TYPES["sup"]["icon"] == "🛶" and "sup" not in appmod.logic.HOME_TYPES
-db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Afternoon Stand Up Paddling", "done", 60))
-db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Morning SUP", "done", 60))
-db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Dawn surf session", "done", 60))
-db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "other", "Paddleboard trip", "done", 60))
-db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Insult session", "done", 60))
-appmod.restore_sup()
+# ---------------------------------------------------------------- stand up paddling is tracked as Surf
+assert "sup" not in appmod.TYPES and "Paddleboard" not in ok(c6.get("/")).text
+for title, typ in (("Afternoon Stand Up Paddling", "other"), ("Morning SUP", "other"), ("Paddleboard trip", "other"),
+                   ("Old paddle entry", "sup"), ("Insult session", "other"), ("Dawn surf", "surf")):
+    db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), typ, title, "done", 60))
+db.x("INSERT INTO presets(name,type) VALUES('SUP preset','sup')")
+appmod.fold_sup()          # startup runs this before turning unknown types into "other"
+appmod.db.x("UPDATE workouts SET type='other' WHERE type NOT IN (%s)" % ",".join("?" * len(appmod.TYPES)), tuple(appmod.TYPES))
 types = {r["title"]: r["type"] for r in db.q("SELECT title, type FROM workouts WHERE title IN "
-         "('Afternoon Stand Up Paddling','Morning SUP','Dawn surf session','Paddleboard trip','Insult session')")}
-assert types == {"Afternoon Stand Up Paddling": "sup", "Morning SUP": "sup", "Dawn surf session": "surf",
-                 "Paddleboard trip": "sup", "Insult session": "surf"}, types          # "Insult" contains "sul", not the word sup
-assert 'value="sup">🛶 Paddleboard' in ok(c6.get("/")).text and "🛶" in ok(c6.get("/calendar")).text
+         "('Afternoon Stand Up Paddling','Morning SUP','Paddleboard trip','Old paddle entry','Insult session','Dawn surf')")}
+assert types == {"Afternoon Stand Up Paddling": "surf", "Morning SUP": "surf", "Paddleboard trip": "surf",
+                 "Old paddle entry": "surf", "Insult session": "other", "Dawn surf": "surf"}, types   # not "other"
+assert db.one("SELECT type FROM presets WHERE name='SUP preset'")["type"] == "surf"
+assert "🏄" in ok(c6.get("/calendar")).text
 
 # ---------------------------------------------------------------- palette, manifest, icon
 css = ok(c6.get("/static/style.css")).text

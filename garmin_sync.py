@@ -29,7 +29,7 @@ _sync_lock = threading.Lock()
 
 
 # ------------------------------------------------------------------ mapping & maths (pure, unit-tested)
-_SUP_NAME = re.compile(r"\bsup\b|stand[ -]?up|paddle ?board|paddling", re.I)
+_SUP_NAME = re.compile(r"sup|stand[ -]?up|paddle ?board|paddling", re.I)
 
 
 def map_type(type_key, name=None):
@@ -42,15 +42,15 @@ def map_type(type_key, name=None):
         return "badminton"
     if "strength" in k:
         return "strength"
-    if "stand_up" in k or "paddl" in k:    # stand_up_paddleboarding_v2
-        return "sup"
-    base = "surf" if "surf" in k else "cardio" if "cardio" in k else "other"
-    # Strava/Garmin often file stand-up paddling under surfing (or a generic type); the name tells them apart
-    if base in ("surf", "other") and _SUP_NAME.search(name or ""):
-        return "sup"
-    if base == "other" and "cardio" in (name or "").lower():
+    if "surf" in k or "stand_up" in k or "paddl" in k:   # surfing_v2, stand_up_paddleboarding_v2: all tracked as Surf
+        return "surf"
+    if "cardio" in k:              # cardio, indoor_cardio
         return "cardio"
-    return base
+    if _SUP_NAME.search(name or ""):       # stand-up paddling filed under a generic type: also Surf
+        return "surf"
+    if "cardio" in (name or "").lower():   # Garmin sometimes files these under a generic type
+        return "cardio"
+    return "other"
 
 
 def fastest_window(points, target_m):
@@ -139,7 +139,7 @@ def import_activity(c, a):
         c.execute("UPDATE workouts SET distance_km=?, duration_min=? WHERE id=?", (km, mins, row["id"]))
         # Re-sync upgrades activities that were previously filed under Other (e.g. before Cardio existed);
         # a type you chose yourself is never changed.
-        if (row["type"] == "other" and typ != "other") or (row["type"] == "surf" and typ == "sup"):
+        if row["type"] in ("other", "sup") and typ != row["type"]:
             c.execute("UPDATE workouts SET type=? WHERE id=?", (typ, row["id"]))
         return "updated", row["id"], is_run
 

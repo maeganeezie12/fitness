@@ -65,6 +65,19 @@ class SmartGZip:
 
 
 db.init()
+
+
+def fold_sup():
+    """Stand-up paddling is tracked as Surf (a separate Paddleboard type was tried and removed)."""
+    db.x("UPDATE workouts SET type='surf' WHERE type='sup'")
+    db.x("UPDATE presets SET type='surf' WHERE type='sup'")
+    db.x("""UPDATE workouts SET type='surf' WHERE type='other' AND (
+              lower(title) LIKE '%stand up%' OR lower(title) LIKE '%stand-up%' OR lower(title) LIKE '%paddleboard%'
+              OR lower(title) LIKE '%paddle board%' OR lower(title) LIKE '%paddling%'
+              OR ' ' || lower(title) || ' ' LIKE '% sup %')""")
+
+
+fold_sup()                      # must run before the clean-up below, which would turn "sup" into "other"
 # Older rows may use activity types that no longer exist (cardio, yoga, walk): fold them into "other".
 _marks = ",".join("?" * len(TYPES))
 for _tbl in ("workouts", "presets"):
@@ -77,17 +90,6 @@ def restore_cardio():
 
 
 restore_cardio()
-
-
-def restore_sup():
-    """Stand-up paddling that was filed under Surf (or Other) becomes Paddleboard, going by the title."""
-    db.x("""UPDATE workouts SET type='sup' WHERE type IN ('surf','other') AND (
-              lower(title) LIKE '%stand up%' OR lower(title) LIKE '%stand-up%' OR lower(title) LIKE '%paddleboard%'
-              OR lower(title) LIKE '%paddle board%' OR lower(title) LIKE '%paddling%'
-              OR ' ' || lower(title) || ' ' LIKE '% sup %')""")
-
-
-restore_sup()
 
 
 def fold_photo_tags():

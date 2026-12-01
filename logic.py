@@ -11,7 +11,6 @@ TYPES = {
     "badminton": {"icon": "🏸", "label": "Badminton", "color": "#2EB8A6"},
     "strength": {"icon": "🏋️", "label": "Strength", "color": "#8B5CD6"},
     "surf": {"icon": "🏄", "label": "Surf", "color": "#00A6C7"},
-    "sup": {"icon": "🛶", "label": "Paddleboard", "color": "#58B947"},
     "cardio": {"icon": "💦", "label": "Cardio", "color": "#FF7DA8"},
     # Fallback only (e.g. Garmin activities that don't map to the types above)
     "other": {"icon": "⭐", "label": "Other", "color": "#8A8A8A"},
