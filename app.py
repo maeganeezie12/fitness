@@ -72,6 +72,14 @@ for _tbl in ("workouts", "presets"):
 db.x(f"UPDATE goals SET type='any' WHERE type!='any' AND type NOT IN ({_marks})", tuple(TYPES))
 
 
+def restore_cardio():
+    """Workouts titled "...cardio..." that ended up as Other (before the Cardio type existed) become Cardio."""
+    db.x("UPDATE workouts SET type='cardio' WHERE type='other' AND LOWER(title) LIKE '%cardio%'")
+
+
+restore_cardio()
+
+
 def fold_photo_tags():
     """Photos only have two tags now (progress, workout). Old selfie/other photos become workout photos."""
     db.x(f"UPDATE photos SET tag='workout' WHERE tag NOT IN ({','.join('?' * len(PHOTO_TAGS))})", tuple(PHOTO_TAGS))
@@ -82,8 +90,7 @@ app = FastAPI(title="Fitness Tracker", docs_url=None, redoc_url=None, openapi_ur
 templates = Jinja2Templates(directory=str(config.BASE / "templates"))
 ASSET_V = int(max(f.stat().st_mtime for f in (config.BASE / "static").iterdir()))  # changes whenever a static file does
 templates.env.globals.update(ASSET_V=ASSET_V, TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
-templates.env.filters.update(dlabel=logic.dlabel, pace=logic.fmt_pace, dur=logic.fmt_dur, exsum=logic.ex_summary,
-                             ftime=logic.fmt_time)
+templates.env.filters.update(dlabel=logic.dlabel, pace=logic.fmt_pace, dur=logic.fmt_dur, ftime=logic.fmt_time)
 
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 _fails: dict[str, list[float]] = defaultdict(list)
@@ -191,8 +198,7 @@ async def logout(request: Request):
 
 
 # ------------------------------------------------------------------ dashboard
-WORKOUT_SQL = ("SELECT w.*, (SELECT COUNT(*) FROM workout_exercises e WHERE e.workout_id=w.id) AS n_ex "
-               "FROM workouts w ")
+WORKOUT_SQL = "SELECT * FROM workouts "
 
 
 @app.get("/")
@@ -227,15 +233,16 @@ async def calendar_page(request: Request, m: str = ""):
     for w in db.q("SELECT * FROM workouts WHERE date BETWEEN ? AND ? ORDER BY status DESC, id",
                   (start.isoformat(), end.isoformat())):
         by_day[w["date"]].append(w)
-    photo_days = {r["date"] for r in db.q("SELECT DISTINCT date FROM photos WHERE date BETWEEN ? AND ?",
-                                          (start.isoformat(), end.isoformat()))}
+    photo_by_day = {r["date"]: r["id"] for r in db.q(  # the day's most recent photo is the square's background
+        "SELECT date, MAX(id) AS id FROM photos WHERE date BETWEEN ? AND ? GROUP BY date",
+        (start.isoformat(), end.isoformat()))}
     ms, me = first.isoformat(), logic.period_bounds("month", first)[1].isoformat()
     s = db.one("""SELECT COUNT(*) n, COUNT(DISTINCT date) days, COALESCE(SUM(distance_km),0) km
                   FROM workouts WHERE status='done' AND date BETWEEN ? AND ?""", (ms, me))
     prev = (first - timedelta(days=1)).strftime("%Y-%m")
     nxt = (first + timedelta(days=32)).strftime("%Y-%m")
     return render(request, "calendar.html", weeks=weeks, month=first.month, label=first.strftime("%B %Y"),
-                  by_day=by_day, photo_days=photo_days, prev=prev, next=nxt, stats=s)
+                  by_day=by_day, photo_by_day=photo_by_day, prev=prev, next=nxt, stats=s)
 
 
 @app.get("/day/{d}")
@@ -252,19 +259,7 @@ async def day_page(request: Request, d: str):
 
 
 # ------------------------------------------------------------------ workouts
-def parse_exercises(form):
-    names = form.getlist("ex_name")
-    cols = {k: form.getlist(f"ex_{k}") for k in ("sets", "reps", "secs")}
-    rows = []
-    for i, n in enumerate(names):
-        n = str(n).strip()
-        if n:
-            g = lambda k: num(cols[k][i], int) if i < len(cols[k]) else None  # noqa: E731
-            rows.append((n, g("sets"), g("reps"), g("secs")))
-    return rows
-
-
-def save_photos(files, d, tag, caption="", workout_id=None):
+def save_photos(files, d, tag, workout_id=None):
     n = 0
     tag = tag if tag in PHOTO_TAGS else "workout"
     for up in files:
@@ -289,8 +284,7 @@ def save_photos(files, d, tag, caption="", workout_id=None):
         im.thumbnail((420, 420))                # the thumbnail comes from the already-small image
         im.save(db.PHOTO_DIR / f"{name}_t.jpg", quality=80)
         im.close()
-        db.x("INSERT INTO photos(file,date,tag,caption,workout_id) VALUES(?,?,?,?,?)",
-             (name, d.isoformat(), tag, caption, workout_id))
+        db.x("INSERT INTO photos(file,date,tag,workout_id) VALUES(?,?,?,?)", (name, d.isoformat(), tag, workout_id))
         n += 1
     return n
 
@@ -298,14 +292,12 @@ def save_photos(files, d, tag, caption="", workout_id=None):
 @app.get("/workout/new")
 async def workout_new(request: Request, date: str = "", preset: int = 0, type: str = "abs", status: str = ""):
     d = parse_date(date, today())
-    w = {"id": None, "date": d.isoformat(), "type": type if type in TYPES else "other", "title": "", "notes": "",
-         "status": status or ("planned" if d > today() else "done"), "distance_km": None, "duration_min": None}
-    exercises = []
+    w = {"id": None, "date": d.isoformat(), "type": type if type in TYPES else "other", "title": "",
+         "status": status or ("planned" if d > today() else "done"), "duration_min": None, "preset_id": None}
     p = db.one("SELECT * FROM presets WHERE id=?", (preset,)) if preset else None
     if p:
         w.update(type=p["type"], title=p["name"], preset_id=p["id"])
-        exercises = db.q("SELECT * FROM preset_exercises WHERE preset_id=? ORDER BY position", (preset,))
-    return render(request, "workout_form.html", w=w, exercises=exercises, photos=[])
+    return render(request, "workout_form.html", w=w)
 
 
 @app.get("/workout/{wid}")
@@ -313,8 +305,10 @@ async def workout_edit(request: Request, wid: int):
     w = db.one("SELECT * FROM workouts WHERE id=?", (wid,))
     if not w:
         return RedirectResponse("/", status_code=303)
-    return render(request, "workout_form.html", w=w, photos=db.q("SELECT * FROM photos WHERE workout_id=?", (wid,)),
-                  exercises=db.q("SELECT * FROM workout_exercises WHERE workout_id=? ORDER BY position", (wid,)))
+    return render(request, "workout_form.html", w=w)
+
+
+DEFAULT_MINUTES = 60.0
 
 
 @app.post("/workout/save")
@@ -325,70 +319,21 @@ async def workout_save(request: Request):
     typ = f.get("type") if f.get("type") in TYPES else "other"
     title = str(f.get("title") or "").strip() or TYPES[typ]["label"]
     status = "planned" if f.get("status") == "planned" else "done"
-    vals = (d.isoformat(), typ, title, status, num(f.get("distance_km")), num(f.get("duration_min")),
-            str(f.get("notes") or "").strip())
+    mins = num(f.get("duration_min"))
+    if not mins or mins <= 0:
+        mins = DEFAULT_MINUTES                  # nothing entered means one hour
     with db.tx() as c:
         if wid and c.execute("SELECT 1 FROM workouts WHERE id=?", (wid,)).fetchone():
-            c.execute("""UPDATE workouts SET date=?,type=?,title=?,status=?,distance_km=?,duration_min=?,notes=?,
+            # distance, notes and Garmin data are not on the form, so they are left exactly as they were
+            c.execute("""UPDATE workouts SET date=?,type=?,title=?,status=?,duration_min=?,
                          done_at=CASE WHEN ?='done' THEN COALESCE(done_at,?) ELSE NULL END WHERE id=?""",
-                      (*vals, status, logic.now_iso(), wid))
+                      (d.isoformat(), typ, title, status, mins, status, logic.now_iso(), wid))
         else:
-            wid = c.execute("""INSERT INTO workouts(date,type,title,status,distance_km,duration_min,notes,preset_id,done_at)
-                               VALUES(?,?,?,?,?,?,?,?,?)""",
-                            (*vals, num(f.get("preset_id"), int), logic.now_iso() if status == "done" else None)).lastrowid
-        c.execute("DELETE FROM workout_exercises WHERE workout_id=?", (wid,))
-        for i, (n, s, r, sec) in enumerate(parse_exercises(f)):
-            c.execute("INSERT INTO workout_exercises(workout_id,position,name,sets,reps,secs) VALUES(?,?,?,?,?,?)",
-                      (wid, i, n, s, r, sec))
-    save_photos(f.getlist("photos"), d, "workout", workout_id=wid)
+            c.execute("""INSERT INTO workouts(date,type,title,status,duration_min,preset_id,done_at)
+                         VALUES(?,?,?,?,?,?,?)""",
+                      (d.isoformat(), typ, title, status, mins, num(f.get("preset_id"), int),
+                       logic.now_iso() if status == "done" else None))
     return RedirectResponse(f"/day/{d.isoformat()}", status_code=303)
-
-
-@app.get("/timer")
-async def timer_page(request: Request):
-    return render(request, "timer.html")
-
-
-@app.get("/workout/{wid}/play")
-async def workout_play(request: Request, wid: int):
-    w = db.one("SELECT * FROM workouts WHERE id=?", (wid,))
-    if not w:
-        return RedirectResponse("/", status_code=303)
-    exs = db.q("SELECT name, sets, reps, secs FROM workout_exercises WHERE workout_id=? ORDER BY position", (wid,))
-    data = {"id": wid, "title": w["title"], "exercises": [dict(e) for e in exs]}
-    return render(request, "play.html", w=w, data=data)
-
-
-@app.post("/preset/{pid}/play")
-async def preset_play(pid: int):
-    """Start a preset right now: reuse today's entry for it if there is one, otherwise add one for today."""
-    t = today().isoformat()
-    w = db.one("SELECT id FROM workouts WHERE date=? AND preset_id=? ORDER BY (status='planned') DESC, id LIMIT 1",
-               (t, pid))
-    wid = w["id"] if w else None
-    if not wid:
-        with db.tx() as c:
-            wid = logic.create_from_preset(c, pid, today(), "planned")
-    return RedirectResponse(f"/workout/{wid}/play" if wid else "/presets", status_code=303)
-
-
-@app.post("/api/workout/{wid}/complete")
-async def workout_complete(wid: int, request: Request):
-    """Called when a guided session finishes: mark done and store the elapsed time."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    mins = num(body.get("duration_min")) if isinstance(body, dict) else None
-    w = db.one("SELECT status, date FROM workouts WHERE id=?", (wid,))
-    if not w:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    # Doing a planned workout now means it happened today.
-    day = today().isoformat() if w["status"] == "planned" else w["date"]
-    db.x("UPDATE workouts SET status='done', date=?, done_at=COALESCE(done_at, ?), "
-         "duration_min=COALESCE(duration_min, ?) WHERE id=?",
-         (day, logic.now_iso(), mins if mins and mins > 0 else None, wid))
-    return {"ok": True}
 
 
 @app.post("/workout/{wid}/delete")
@@ -404,21 +349,22 @@ async def workout_toggle(wid: int):
     if not w:
         return JSONResponse({"error": "not found"}, status_code=404)
     new = "planned" if w["status"] == "done" else "done"
-    db.x("UPDATE workouts SET status=?, done_at=? WHERE id=?", (new, logic.now_iso() if new == "done" else None, wid))
+    # ticking a planned workout off with no duration counts it as the default hour
+    db.x("UPDATE workouts SET status=?, done_at=?, duration_min=CASE WHEN ?='done' THEN COALESCE(duration_min, ?) "
+         "ELSE duration_min END WHERE id=?",
+         (new, logic.now_iso() if new == "done" else None, new, DEFAULT_MINUTES, wid))
     return {"status": new}
 
 
 # ------------------------------------------------------------------ presets
 @app.get("/presets")
 async def presets_page(request: Request):
-    ps = db.q("""SELECT p.*, (SELECT COUNT(*) FROM preset_exercises e WHERE e.preset_id=p.id) AS n_ex
-                 FROM presets p ORDER BY p.name""")
-    return render(request, "presets.html", presets=ps)
+    return render(request, "presets.html", presets=db.q("SELECT * FROM presets ORDER BY name"))
 
 
 @app.get("/preset/new")
 async def preset_new(request: Request):
-    return render(request, "preset_form.html", p={"id": None, "name": "", "type": "abs", "notes": ""}, exercises=[])
+    return render(request, "preset_form.html", p={"id": None, "name": "", "type": "abs", "notes": ""})
 
 
 @app.get("/preset/{pid}")
@@ -426,8 +372,7 @@ async def preset_edit(request: Request, pid: int):
     p = db.one("SELECT * FROM presets WHERE id=?", (pid,))
     if not p:
         return RedirectResponse("/presets", status_code=303)
-    return render(request, "preset_form.html", p=p,
-                  exercises=db.q("SELECT * FROM preset_exercises WHERE preset_id=? ORDER BY position", (pid,)))
+    return render(request, "preset_form.html", p=p)
 
 
 @app.post("/preset/save")
@@ -436,16 +381,12 @@ async def preset_save(request: Request):
     pid = num(f.get("id"), int)
     typ = f.get("type") if f.get("type") in TYPES else "other"
     name = str(f.get("name") or "").strip() or "Untitled workout"
+    notes = str(f.get("notes") or "").strip()
     with db.tx() as c:
         if pid and c.execute("SELECT 1 FROM presets WHERE id=?", (pid,)).fetchone():
-            c.execute("UPDATE presets SET name=?,type=?,notes=? WHERE id=?", (name, typ, str(f.get("notes") or ""), pid))
+            c.execute("UPDATE presets SET name=?,type=?,notes=? WHERE id=?", (name, typ, notes, pid))
         else:
-            pid = c.execute("INSERT INTO presets(name,type,notes) VALUES(?,?,?)",
-                            (name, typ, str(f.get("notes") or ""))).lastrowid
-        c.execute("DELETE FROM preset_exercises WHERE preset_id=?", (pid,))
-        for i, (n, s, r, sec) in enumerate(parse_exercises(f)):
-            c.execute("INSERT INTO preset_exercises(preset_id,position,name,sets,reps,secs) VALUES(?,?,?,?,?,?)",
-                      (pid, i, n, s, r, sec))
+            c.execute("INSERT INTO presets(name,type,notes) VALUES(?,?,?)", (name, typ, notes))
     return RedirectResponse("/presets", status_code=303)
 
 
@@ -539,7 +480,7 @@ async def photos_upload(request: Request):
         d, wid = parse_date(w["date"], d), w["id"]
     else:
         wid = None
-    save_photos(f.getlist("photos"), d, f.get("tag"), str(f.get("caption") or "").strip(), workout_id=wid)
+    save_photos(f.getlist("photos"), d, f.get("tag"), workout_id=wid)
     back = f.get("back")
     return RedirectResponse(safe_next(back) if back else "/photos", status_code=303)
 

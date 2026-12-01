@@ -12,24 +12,21 @@ live on this server. For a public server, also set `FITNESS_PASSWORD` in `.env`:
 then asks for that password. Putting Caddy basic auth or Tailscale in front is stronger still.
 
 ## Features (stage 1)
-- **Presets**: reusable workouts (e.g. "Core Basics") with exercises, sets, reps, seconds.
-- **Log**: pick a preset or go custom; distance/duration for cardio; notes; photos.
+- **Presets**: reusable workout names + category (e.g. "Core Basics", Abs) to plan with.
+- **Log**: pick a category, an optional title and a duration (blank = 1 hour). That's all; distance comes from Garmin.
 - **Plan**: schedule a preset on chosen weekdays for N weeks; tick items off as a checklist (Home + Day pages).
-- **Calendar**: Strava-style month view with an icon per workout type (dashed = planned), photo dots.
+- **Calendar**: Strava-style month view with an icon per workout type (dashed = planned). A day with a photo shows the
+  photo as its background, with the day's activities as small dots on top.
 - **Goals**: weekly/monthly targets by count, km or minutes, per activity type.
-- **Photos**: progress / workout tags (selfies are workout photos), gallery by month, first-vs-latest progress comparison. HEIC (iPhone) supported.
+- **Photos**: progress / workout tags (selfies are workout photos), gallery by month, first-vs-latest progress comparison. Default tag is workout; no captions. HEIC (iPhone) supported.
 - **Best efforts**: fastest 1 km / 5 km / 10 km / half marathon (est. from average pace until Garmin sync), longest run,
-  longest session per sport, best plank hold and most reps. Under More → Best efforts.
-- **Records**: per-exercise bests, streaks, totals.
-- **Guided workouts & timer**: ▶ on a planned workout (or 🎧 Guided on a preset) walks you through every set with a
-  countdown. In the last 3 seconds it beeps and announces the next exercise out loud; rep exercises wait for Done.
-  Plus a countdown timer, interval timer (work/rest/rounds) and stopwatch under More → Timer. Uses the browser's
-  built-in speech, nothing to install. iPhone: silent switch off, volume up.
+  longest session per sport. Under More → Best efforts.
+- **Records**: streaks (day and week) and totals.
 
 Coming next: Telegram reminder / quick-log bot (stage 3).
 
 ## Garmin sync
-Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf; anything else becomes Other).
+Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf; cardio becomes Cardio; anything else becomes Other).
 A planned workout of the same type on that day is completed by the Garmin activity, and a matching hand-logged one is
 linked, so nothing is duplicated. Runs also get **exact** fastest 1 km / 5 km / 10 km / half-marathon times from Garmin's
 per-sample data (shown in Best efforts).
@@ -59,7 +56,7 @@ pip install -r requirements.txt
 copy .env.example .env
 uvicorn app:app --reload
 ```
-Open http://127.0.0.1:8000. Tests: `python smoke_test.py`, `python garmin_test.py` and `node guide_test.js`.
+Open http://127.0.0.1:8000. Tests: `python smoke_test.py` and `python garmin_test.py`.
 
 ## Deploy (Linux server)
 ```

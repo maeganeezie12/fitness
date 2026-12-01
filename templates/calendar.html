@@ -12,18 +12,19 @@
   {% for n in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="dow">{{ n }}</div>{% endfor %}
   {% for wk in weeks %}{% for d in wk %}
     {% set items = by_day.get(d.isoformat(), []) %}
-    <a class="day{{ ' other' if d.month != month }}{{ ' today' if d == today }}" href="/day/{{ d.isoformat() }}">
+    {% set pid = photo_by_day.get(d.isoformat()) %}
+    <a class="day{{ ' other' if d.month != month }}{{ ' today' if d == today }}{{ ' has-photo' if pid }}" href="/day/{{ d.isoformat() }}"{% if pid %} style="background-image:url('/photo/{{ pid }}/thumb')"{% endif %}>
       <span class="num">{{ d.day }}</span>
       <span class="icons">
-        {% for w in items[:4] %}<i class="ic t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{% endfor %}
+        {% if pid %}{% for w in items[:6] %}<i class="dot t-{{ w.type }} {{ w.status }}" title="{{ TYPES[w.type].label }}"></i>{% endfor %}
+        {% else %}{% for w in items[:4] %}<i class="ic t-{{ w.type }} {{ w.status }}">{{ TYPES[w.type].icon }}</i>{% endfor %}{% endif %}
       </span>
-      {% if d.isoformat() in photo_days %}<b class="pdot" title="Photo"></b>{% endif %}
     </a>
   {% endfor %}{% endfor %}
 </div>
 
 <div class="legend">
   {% for k, t in TYPES.items() %}<span><i class="ic sm t-{{ k }}">{{ t.icon }}</i>{{ t.label }}</span>{% endfor %}
-  <span><i class="ic sm planned t-other">·</i>Planned</span><span><b class="pdot static"></b>Photo</span>
+  <span><i class="ic sm planned t-other">·</i>Planned</span>
 </div>
 {% endblock %}

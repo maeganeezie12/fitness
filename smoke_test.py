@@ -1,6 +1,7 @@
 """End-to-end smoke test using a throwaway data dir.  Run: python smoke_test.py"""
 import io
 import os
+import re
 import tempfile
 from datetime import timedelta
 
@@ -14,6 +15,7 @@ from PIL import Image  # noqa: E402
 import app as appmod  # noqa: E402
 from logic import today  # noqa: E402
 
+db = appmod.db
 c = TestClient(appmod.app, follow_redirects=False)
 
 
@@ -22,18 +24,22 @@ def ok(r, code=200):
     return r
 
 
-# gate: front page when signed out, everything else bounces back to it
+def knock(client, k):
+    return client.post("/knock", data={"k": k}, headers={"x-knock": "1"}).json()
+
+
+def jpeg(size=(800, 1000), color="tomato"):
+    b = io.BytesIO()
+    Image.new("RGB", size, color).save(b, "JPEG")
+    return b.getvalue()
+
+
+# ---------------------------------------------------------------- gate
 front = ok(c.get("/")).text
 assert 'action="/knock"' in front and "Log a workout" not in front
 assert c.get("/workout/new").status_code == 303 and c.get("/workout/new").headers["location"] == "/"
 assert c.post("/api/workout/1/toggle").status_code == 401
 assert c.get("/login").headers["location"] == "/"   # no password configured
-
-
-def knock(client, k):
-    return client.post("/knock", data={"k": k}, headers={"x-knock": "1"}).json()
-
-
 # letters of "Fitness": F0 i1 t2 n3 e4 s5 s6.  The secret is e (4) then F (0).
 assert knock(c, 0)["entered"] is False   # F alone
 assert knock(c, 4)["entered"] is False   # e ...
@@ -44,140 +50,153 @@ assert knock(c, 4)["entered"] is False
 assert knock(c, 0)["entered"] is True    # e then F
 assert "Log a workout" in ok(c.get("/")).text
 
-# pages render
-for p in ("/", "/calendar", f"/day/{today()}", "/workout/new", "/presets", "/preset/new", "/plan", "/goals",
-          "/photos", "/records", "/best-efforts", "/more", "/garmin", "/preset/1", "/workout/new?preset=1"):
+# ---------------------------------------------------------------- pages render
+for p in ("/", "/calendar", f"/day/{today()}", "/workout/new", "/presets", "/preset/new", "/preset/1", "/plan",
+          "/goals", "/photos", "/records", "/best-efforts", "/more", "/garmin", "/workout/new?preset=1"):
     ok(c.get(p))
 
-# plan a preset on every weekday for 2 weeks, then tick one off
+# ---------------------------------------------------------------- the timer / guided player is gone
+for p in ("/timer", "/workout/1/play", "/static/guide.js"):
+    assert c.get(p).status_code == 404, p
+assert c.post("/preset/1/play").status_code in (404, 405)
+assert c.post("/api/workout/1/complete", json={}).status_code == 404
+for p in ("/more", "/presets", "/"):
+    t = ok(c.get(p)).text
+    assert "Timer" not in t and "Guided" not in t and "guided" not in t, p
+
+# ---------------------------------------------------------------- planning checklist (presets are name + category)
 ok(c.post("/plan", data={"preset_id": 1, "start": str(today()), "weeks": 2, "wd": list("0123456")}), 303)
-rows = appmod.db.q("SELECT * FROM workouts WHERE status='planned'")
-assert len(rows) == 14, len(rows)
-assert appmod.db.one("SELECT COUNT(*) n FROM workout_exercises")["n"] == 14 * 5
-# planning the same preset again must not duplicate
+assert len(db.q("SELECT * FROM workouts WHERE status='planned'")) == 14
 ok(c.post("/plan", data={"preset_id": 1, "start": str(today()), "weeks": 2, "wd": list("0123456")}), 303)
-assert len(appmod.db.q("SELECT * FROM workouts")) == 14
-wid = appmod.db.one("SELECT id FROM workouts WHERE date=?", (str(today()),))["id"]
+assert len(db.q("SELECT * FROM workouts")) == 14                     # no duplicates
+wid = db.one("SELECT id FROM workouts WHERE date=?", (str(today()),))["id"]
 assert ok(c.post(f"/api/workout/{wid}/toggle")).json()["status"] == "done"
+assert db.one("SELECT duration_min FROM workouts WHERE id=?", (wid,))["duration_min"] == 60   # ticked, no duration: 1 hour
 assert ok(c.post(f"/api/workout/{wid}/toggle")).json()["status"] == "planned"
 c.post(f"/api/workout/{wid}/toggle")
 
-# log a run + a custom ab session with a photo
-ok(c.post("/workout/save", data={"date": str(today()), "type": "run", "title": "5K", "status": "done",
-                                  "distance_km": "5.2", "duration_min": "28.5"}), 303)
-buf = io.BytesIO()
-Image.new("RGB", (800, 1000), "tomato").save(buf, "JPEG")
-ok(c.post("/workout/save", data={"date": str(today()), "type": "abs", "title": "Custom", "status": "done",
-                                  "ex_name": ["Plank", "Crunches"], "ex_sets": ["3", "3"], "ex_reps": ["", "30"],
-                                  "ex_secs": ["75", ""]},
-          files=[("photos", ("a.jpg", buf.getvalue(), "image/jpeg"))]), 303)
-assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == 1
-ok(c.post("/photos/upload", data={"date": str(today()), "tag": "progress"},
-          files=[("photos", ("b.jpg", buf.getvalue(), "image/jpeg"))]), 303)
-ok(c.post("/photos/upload", data={"date": "2026-01-01", "tag": "progress"},
-          files=[("photos", ("c.jpg", buf.getvalue(), "image/jpeg"))]), 303)
-pid = appmod.db.one("SELECT id FROM photos LIMIT 1")["id"]
-assert ok(c.get(f"/photo/{pid}/thumb")).headers["content-type"] == "image/jpeg"
-ok(c.get(f"/photo/{pid}/full"))
-assert "Progress" in ok(c.get("/photos")).text  # before/after compare section
+# ---------------------------------------------------------------- logging: category, title, duration only
+form = ok(c.get("/workout/new?type=run&date=" + str(today()))).text
+for gone in ("Exercises", 'name="ex_name"', "Notes", "Distance", "Add photos", 'type="file"', "guided"):
+    assert gone not in form, gone
+for needed in ('name="type"', 'name="title"', 'name="duration_min"', 'name="date"'):
+    assert needed in form, needed
+ok(c.post("/workout/save", data={"date": str(today()), "type": "run", "title": "Morning run", "status": "done",
+                                  "duration_min": "28.5"}), 303)
+w = db.one("SELECT * FROM workouts WHERE title='Morning run'")
+assert w["duration_min"] == 28.5 and w["status"] == "done" and w["type"] == "run"
+ok(c.post("/workout/save", data={"date": str(today()), "type": "badminton", "title": "", "status": "done"}), 303)
+w = db.one("SELECT * FROM workouts WHERE title='Badminton'")          # blank title -> category, blank duration -> 1 hour
+assert w and w["duration_min"] == 60, dict(w)
+ok(c.post("/workout/save", data={"date": str(today()), "type": "surf", "title": "Dawn", "duration_min": "0"}), 303)
+assert db.one("SELECT duration_min FROM workouts WHERE title='Dawn'")["duration_min"] == 60       # 0 also means default
+ok(c.post("/workout/save", data={"date": str(today() + timedelta(days=3)), "type": "strength", "title": "Later",
+                                  "status": "planned"}), 303)
+assert db.one("SELECT status FROM workouts WHERE title='Later'")["status"] == "planned"
 
-# several activities on one day: photo linked to one of them, gallery shows all of that day's activities
-run_id = appmod.db.one("SELECT id FROM workouts WHERE title='5K'")["id"]
-ok(c.post("/photos/upload", data={"date": "2020-02-02", "tag": "workout", "workout_id": run_id},
-          files=[("photos", ("d.jpg", buf.getvalue(), "image/jpeg"))]), 303)
-linked = appmod.db.one("SELECT * FROM photos WHERE workout_id=?", (run_id,))
-assert linked["date"] == str(today()), "linked photo must take the activity's date"
-gallery = ok(c.get("/photos")).text
-day_head = gallery.split(f'href="/day/{today()}"')[1].split("</span>\n  </div>")[0]
-assert "5K" in day_head and "Custom" in day_head, day_head
-assert "5K" in ok(c.get(f"/day/{today()}")).text
+# editing keeps what the form doesn't show (Garmin distance, notes)
+gid = db.x("INSERT INTO workouts(date,type,title,status,distance_km,duration_min,notes,source,external_id) "
+           "VALUES(?,?,?,?,?,?,?,?,?)", (str(today()), "run", "Garmin run", "done", 5.2, 28.5, "felt good", "garmin", "g1"))
+assert "Garmin run" in ok(c.get(f"/workout/{gid}")).text
+ok(c.post("/workout/save", data={"id": gid, "date": str(today()), "type": "run", "title": "Renamed", "status": "done",
+                                  "duration_min": "30"}), 303)
+w = db.one("SELECT * FROM workouts WHERE id=?", (gid,))
+assert (w["title"], w["duration_min"], w["distance_km"], w["notes"], w["source"]) == ("Renamed", 30.0, 5.2, "felt good", "garmin")
 
-# only two photo tags: progress and workout; older selfie/other photos are folded into workout
-assert appmod.PHOTO_TAGS == ["progress", "workout"]
+# ---------------------------------------------------------------- photos: default tag workout, no captions
+assert appmod.PHOTO_TAGS == ["workout", "progress"]
 pg = ok(c.get("/photos")).text
-assert "?tag=progress" in pg and "?tag=workout" in pg and "?tag=selfie" not in pg and "?tag=other" not in pg
-assert "<option>selfie</option>" not in pg and "<option>other</option>" not in pg
-ok(c.post("/photos/upload", data={"date": str(today()), "tag": "selfie"}, files=[("photos", ("s.jpg", buf.getvalue(), "image/jpeg"))]), 303)
-assert appmod.db.one("SELECT tag FROM photos ORDER BY id DESC LIMIT 1")["tag"] == "workout"      # unknown tag -> workout
-appmod.db.x("UPDATE photos SET tag='selfie' WHERE id=(SELECT MAX(id) FROM photos)")
-appmod.db.x("INSERT INTO photos(file,date,tag) VALUES('x',?,'other')", (str(today()),))
-appmod.fold_photo_tags()
-assert not appmod.db.q("SELECT 1 FROM photos WHERE tag NOT IN ('progress','workout')")
-appmod.db.x("DELETE FROM photos WHERE file='x'")
-appmod.db.x("DELETE FROM photos WHERE id=(SELECT MAX(id) FROM photos)")   # remove the extra selfie row so counts below hold
-
-# a non-image upload is ignored, not a crash
+assert "aption" not in pg
+assert re.search(r'<option value="workout" selected>', pg) and "?tag=workout" in pg and "?tag=progress" in pg
+assert "?tag=selfie" not in pg and "?tag=other" not in pg
+assert "aption" not in ok(c.get(f"/day/{today()}")).text
+buf = jpeg()
+ok(c.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("a.jpg", buf, "image/jpeg"))]), 303)
+p1 = db.one("SELECT * FROM photos ORDER BY id DESC LIMIT 1")
+assert p1["tag"] == "workout"                                               # no tag given -> workout
+ok(c.post("/photos/upload", data={"date": str(today()), "tag": "workout", "caption": "ignored"},
+          files=[("photos", ("b.jpg", buf, "image/jpeg"))]), 303)
+assert db.one("SELECT caption FROM photos ORDER BY id DESC LIMIT 1")["caption"] == ""     # captions are not stored
+ok(c.post("/photos/upload", data={"date": "2026-01-01", "tag": "progress"}, files=[("photos", ("c.jpg", buf, "image/jpeg"))]), 303)
+ok(c.post("/photos/upload", data={"date": "2026-02-01", "tag": "progress"}, files=[("photos", ("d.jpg", buf, "image/jpeg"))]), 303)
+assert "Progress" in ok(c.get("/photos")).text                              # before/after comparison appears
+assert ok(c.get(f"/photo/{p1['id']}/thumb")).headers["content-type"] == "image/jpeg"
+ok(c.get(f"/photo/{p1['id']}/full"))
+ok(c.post("/photos/upload", data={"date": "2020-02-02", "tag": "workout", "workout_id": gid},
+          files=[("photos", ("e.jpg", buf, "image/jpeg"))]), 303)
+assert db.one("SELECT date FROM photos WHERE workout_id=?", (gid,))["date"] == str(today())   # takes the activity's day
+gallery = ok(c.get("/photos")).text
+head = gallery.split(f'href="/day/{today()}"')[1].split("</span>\n  </div>")[0]
+assert "Renamed" in head and "Morning run" in head, head                    # several activities that day, all shown
 ok(c.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("x.jpg", b"not an image", "image/jpeg"))]), 303)
-assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == 4
 
-# goals + records + streak
+# only two tags; older selfie/other photos are folded into workout
+db.x("INSERT INTO photos(file,date,tag) VALUES('x1',?,'selfie')", (str(today()),))
+db.x("INSERT INTO photos(file,date,tag) VALUES('x2',?,'other')", (str(today()),))
+appmod.fold_photo_tags()
+assert not db.q("SELECT 1 FROM photos WHERE tag NOT IN ('progress','workout')")
+db.x("DELETE FROM photos WHERE file IN ('x1','x2')")
+
+# ---------------------------------------------------------------- calendar: photo background with small dots
+cal = ok(c.get("/calendar")).text
+today_cell = cal.split(f'href="/day/{today()}"')[1].split("</a>")[0]
+assert "has-photo" in cal.split(f'href="/day/{today()}"')[0].rsplit("<a", 1)[1]
+assert f"/photo/{db.one('SELECT MAX(id) id FROM photos WHERE date=?', (str(today()),))['id']}/thumb" in today_cell
+assert today_cell.count('class="dot t-') >= 3 and 'class="ic t-' not in today_cell     # dots, not big icons
+plain = cal.split(f'href="/day/{today() + timedelta(days=1)}"')
+tomorrow_cell = plain[1].split("</a>")[0]
+assert "has-photo" not in plain[0].rsplit("<a", 1)[1] and 'class="ic t-' in tomorrow_cell   # no photo: normal icons
+assert "pdot" not in cal
+
+# ---------------------------------------------------------------- cardio: old "Other" workouts get the cardio icon
+db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)", (str(today() - timedelta(days=2)), "other", "Morning Cardio", "done"))
+db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)", (str(today() - timedelta(days=2)), "other", "Gym session", "done"))
+appmod.restore_cardio()
+assert db.one("SELECT type FROM workouts WHERE title='Morning Cardio'")["type"] == "cardio"
+assert db.one("SELECT type FROM workouts WHERE title='Gym session'")["type"] == "other"    # only cardio titles change
+assert "💦" in ok(c.get("/calendar")).text
+assert 'value="cardio">💦 Cardio' in ok(c.get("/")).text
+
+# ---------------------------------------------------------------- goals, records, best efforts, streaks
 ok(c.post("/goals/save", data={"target": "3", "metric": "count", "type": "abs", "period": "week"}), 303)
 ok(c.post("/goals/save", data={"target": "50", "metric": "km", "type": "run", "period": "month"}), 303)
 g = appmod.logic.goals_progress(today())
-assert len(g) == 2 and g[0]["value"] >= 2 and g[1]["value"] == 5.2, g
+assert len(g) == 2 and g[1]["value"] == 5.2, g
 rec = ok(c.get("/records")).text
-assert "Plank" in rec and "Exercise bests" in rec and "Best efforts" not in rec   # moved out of Records
+assert "Totals" in rec and "Exercise bests" not in rec and "Best efforts" not in rec
 be = ok(c.get("/best-efforts")).text
-assert "5.20 km" in be and "5:29/km" in be, be[:2000]
-# best efforts: 5.2 km run in 28.5 min -> 5K is an estimate (27:24), 1K at 5:29, 10K/half not reached
-assert "Best efforts" in be and "27:24" in be and "est." in be and "Half marathon" not in be
-assert "Longest hold" in be and "1:15" in be  # 75 s plank
-ok(c.post("/workout/save", data={"date": str(today()), "type": "pickleball", "title": "Pickleball", "status": "done",
-                                  "duration_min": "90"}), 303)
+assert "5.20 km" in be and "5:46/km" in be and "28:51" in be and "est." in be and "Half marathon" not in be   # 5.2 km in 30 min
+assert "Abs" not in be.split("Longest sessions")[0]                          # no exercise-based highlights any more
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "pickleball", "Pickle", "done", 90))
 be = ok(c.get("/best-efforts")).text
 assert "Longest sessions" in be and "1h 30m" in be
 home = ok(c.get("/")).text
-assert "Best efforts" not in home and "27:24" not in home          # not on Home any more
+assert "Best efforts" not in home and "28:51" not in home and "Or start a preset" not in home
 assert "/best-efforts" in ok(c.get("/more")).text
 for k in ("Abs", "Run", "Pickleball", "Badminton", "Strength", "Surf"):
     assert f"<span>{k}</span>" in home, k
-assert "Yoga" not in home and "Or start a preset" not in home   # preset chips are gone from Home
-assert 'class="other-btn"' in home and 'action="/workout/new"' in home
-assert 'value="cardio">💦 Cardio' in home and 'value="other">⭐ Other' in home                # the long Other picker
-assert 'value="abs">' not in home.split('class="other-btn"')[1]                                # six tiles stay out of the picker
-# picking an option opens the log form with that type preselected
-form = ok(c.get("/workout/new?date=2026-01-01&status=done&type=cardio")).text
-assert '<option value="cardio" selected>' in form
+assert 'class="other-btn"' in home and 'value="other">⭐ Other' in home
+assert "day streak" in home and "week streak" in home
 assert appmod.logic.streaks(today())[0] >= 1
-html = ok(c.get("/calendar")).text
-assert "🔥" in html and "🏃" in html
 
-# edit, delete, preset CRUD
-ok(c.post("/preset/save", data={"name": "My Abs", "type": "abs", "ex_name": ["Plank"], "ex_sets": ["2"],
-                                  "ex_reps": [""], "ex_secs": ["60"]}), 303)
-ok(c.post("/preset/4/delete"), 303)
+# ---------------------------------------------------------------- presets are just name + category now
+ok(c.post("/preset/save", data={"name": "My Abs", "type": "abs"}), 303)
+pid = db.one("SELECT id FROM presets WHERE name='My Abs'")["id"]
+ok(c.post(f"/preset/{pid}/delete"), 303)
 ok(c.post(f"/workout/{wid}/delete"), 303)
-assert not appmod.db.one("SELECT 1 FROM workouts WHERE id=?", (wid,))
+assert not db.one("SELECT 1 FROM workouts WHERE id=?", (wid,))
 
-# garmin page: not connected yet, and syncing explains how to connect instead of crashing
+# ---------------------------------------------------------------- garmin page: not connected yet
 g = ok(c.get("/garmin")).text
 assert "Not connected" in g and "python garmin_sync.py login" in g
 loc = ok(c.post("/garmin/sync"), 303).headers["location"]
 assert loc.startswith("/garmin?ok=0") and "Not%20connected" in loc
 assert "Not connected to Garmin yet" in ok(c.get(loc)).text
-ok(c.post("/workout/save", data={"date": str(today()), "type": "surf", "title": "Surf", "status": "done", "duration_min": "60"}), 303)
-assert "🏄" in ok(c.get("/calendar")).text
-ok(c.post("/workout/save", data={"date": str(today()), "type": "cardio", "title": "Cardio", "status": "done", "duration_min": "30"}), 303)
-assert "💦" in ok(c.get("/calendar")).text and "💦 Cardio" in ok(c.get("/workout/new")).text
 
-# guided player + timer
-ok(c.get("/timer"))
-tom = appmod.db.one("SELECT id FROM workouts WHERE date=?", (str(today() + timedelta(days=1)),))["id"]
-page = ok(c.get(f"/workout/{tom}/play")).text
-assert 'id="wdata"' in page and "Crunches" in page and "Start" in page
-ok(c.post(f"/api/workout/{tom}/complete", json={"duration_min": 12.5}))
-w = appmod.db.one("SELECT * FROM workouts WHERE id=?", (tom,))
-assert w["status"] == "done" and w["date"] == str(today()) and w["duration_min"] == 12.5, dict(w)
-assert ok(c.post("/preset/1/play"), 303).headers["location"].endswith("/play")
-loc = ok(c.post("/preset/3/play"), 303).headers["location"]   # Easy Run has no exercises
-assert "no exercises" in ok(c.get(loc)).text
-assert c.post("/api/workout/99999/complete", json={}).status_code == 404
-
-# sign out returns to the front page
+# ---------------------------------------------------------------- sign out, password mode, succession, rate limit
 assert ok(c.post("/logout"), 303).headers["location"] == "/"
 assert c.get("/workout/new").status_code == 303
 
-# optional password mode: e then F leads to a password prompt
 appmod._knock_fails.clear()
 appmod.config.PASSWORD = "pw"
 c3 = TestClient(appmod.app, follow_redirects=False)
@@ -190,70 +209,73 @@ assert c3.post("/login", data={"password": "pw", "next": "//evil.com"}).headers[
 ok(c3.get("/workout/new"))
 appmod.config.PASSWORD = ""
 
-# the taps must come in succession
 appmod._knock_fails.clear()
 c4 = TestClient(appmod.app, follow_redirects=False)
 appmod.KNOCK_WINDOW = -1
 knock(c4, 4)
-assert knock(c4, 0)["entered"] is False
+assert knock(c4, 0)["entered"] is False                                       # the taps must be in succession
 appmod.KNOCK_WINDOW = 10
 
-# guessing is rate-limited: after 12 wrong taps even the right sequence is ignored
 appmod._knock_fails.clear()
 c5 = TestClient(appmod.app, follow_redirects=False)
 for _ in range(12):
     knock(c5, 1)
 knock(c5, 4)
-assert knock(c5, 0)["entered"] is False
+assert knock(c5, 0)["entered"] is False                                       # guessing is rate-limited
 assert c5.get("/workout/new").status_code == 303
-# week streaks: consecutive Mon-Sun weeks with at least one completed workout
-appmod.db.x("DELETE FROM workouts")
+
+# ---------------------------------------------------------------- week streaks
+db.x("DELETE FROM workouts")
+
+
 def wk(n_weeks_ago, status="done"):
-    appmod.db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)",
-                (str(today() - timedelta(days=7 * n_weeks_ago)), "abs", "x", status))
+    db.x("INSERT INTO workouts(date,type,title,status) VALUES(?,?,?,?)",
+         (str(today() - timedelta(days=7 * n_weeks_ago)), "abs", "x", status))
+
+
 for n in (0, 1, 2, 4, 5):            # this week, last, 2 ago, [gap], 4 ago, 5 ago
     wk(n)
 assert appmod.logic.week_streaks(today()) == (3, 3)
-appmod.db.x("DELETE FROM workouts WHERE date=?", (str(today()),))      # nothing yet this week: streak carries on
+db.x("DELETE FROM workouts WHERE date=?", (str(today()),))      # nothing yet this week: streak carries on
 assert appmod.logic.week_streaks(today()) == (2, 2)
-appmod.db.x("DELETE FROM workouts")
-wk(3); wk(0, "planned")                                               # only planned this week, last done 3 weeks ago
+db.x("DELETE FROM workouts")
+wk(3)
+wk(0, "planned")                                                # only planned this week, last done 3 weeks ago
 assert appmod.logic.week_streaks(today()) == (0, 1)
-assert appmod.logic.week_streaks.__doc__ and appmod.logic.streaks(today())[1] >= 0
-appmod.db.x("DELETE FROM workouts"); wk(0); wk(1)
-home = ok(c5.get("/")).text if False else None
+db.x("DELETE FROM workouts")
+wk(0)
+wk(1)
 assert appmod.logic.records()["totals"]["wstreak"] == 2
-# ---- performance: compression, caching, versioned assets, low-memory photo handling
+
+# ---------------------------------------------------------------- performance: gzip, caching, photo handling
 appmod._knock_fails.clear()
 c6 = TestClient(appmod.app, follow_redirects=False)
 knock(c6, 4)
 assert knock(c6, 0)["entered"] is True
-r = ok(c6.get("/photos"))
-assert r.headers.get("content-encoding") == "gzip"
+assert ok(c6.get("/photos")).headers.get("content-encoding") == "gzip"
 assert ok(c6.get("/static/style.css")).headers.get("content-encoding") == "gzip"
-home = ok(c6.get("/")).text
-import re  # noqa: E402
-v = re.search(r'/static/style\.css\?v=(\d+)', home)
+v = re.search(r'/static/style\.css\?v=(\d+)', ok(c6.get("/")).text)
 assert v, "assets are versioned"
 assert "immutable" in ok(c6.get(f"/static/style.css?v={v.group(1)}")).headers.get("cache-control", "")
-assert "immutable" not in ok(c6.get("/static/manifest.json")).headers.get("cache-control", "")   # unversioned: revalidate
+assert "immutable" not in ok(c6.get("/static/manifest.json")).headers.get("cache-control", "")
 
-# big phone-style JPEG with EXIF "rotate 90" -> stored portrait, <=1600 px, thumbnail made
-ex = Image.Exif(); ex[0x0112] = 6
-bj = io.BytesIO(); Image.new("RGB", (4032, 3024), "tomato").save(bj, "JPEG", exif=ex)
-n0 = appmod.db.one("SELECT COUNT(*) n FROM photos")["n"]
-ok(c6.post("/photos/upload", data={"date": str(today()), "tag": "workout"}, files=[("photos", ("big.jpg", bj.getvalue(), "image/jpeg"))]), 303)
-row = appmod.db.one("SELECT * FROM photos ORDER BY id DESC LIMIT 1")
-assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 1
-assert Image.open(appmod.db.PHOTO_DIR / f"{row['file']}.jpg").size == (1200, 1600)
-assert max(Image.open(appmod.db.PHOTO_DIR / f"{row['file']}_t.jpg").size) <= 420
+ex = Image.Exif()
+ex[0x0112] = 6                                                   # big phone JPEG, EXIF "rotate 90"
+bj = io.BytesIO()
+Image.new("RGB", (4032, 3024), "tomato").save(bj, "JPEG", exif=ex)
+n0 = db.one("SELECT COUNT(*) n FROM photos")["n"]
+ok(c6.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("big.jpg", bj.getvalue(), "image/jpeg"))]), 303)
+row = db.one("SELECT * FROM photos ORDER BY id DESC LIMIT 1")
+assert db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 1
+assert Image.open(db.PHOTO_DIR / f"{row['file']}.jpg").size == (1200, 1600)
+assert max(Image.open(db.PHOTO_DIR / f"{row['file']}_t.jpg").size) <= 420
 thumb = ok(c6.get(f"/photo/{row['id']}/thumb"))
-assert thumb.headers.get("content-encoding") is None and thumb.headers["content-type"] == "image/jpeg"   # photos aren't re-gzipped
+assert thumb.headers.get("content-encoding") is None and thumb.headers["content-type"] == "image/jpeg"
 
-# iPhone HEIC upload still works with the lazily registered decoder
 import pillow_heif  # noqa: E402
 pillow_heif.register_heif_opener()
-bh = io.BytesIO(); Image.new("RGB", (800, 1000), "teal").save(bh, "HEIF")
-ok(c6.post("/photos/upload", data={"date": str(today()), "tag": "progress"}, files=[("photos", ("IMG_1.HEIC", bh.getvalue(), "image/heic"))]), 303)
-assert appmod.db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 2
+bh = io.BytesIO()
+Image.new("RGB", (800, 1000), "teal").save(bh, "HEIF")
+ok(c6.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("IMG_1.HEIC", bh.getvalue(), "image/heic"))]), 303)
+assert db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 2     # iPhone HEIC still works
 print("ALL OK")

@@ -23,7 +23,7 @@
     <input type="file" name="photos" accept="image/*" multiple required>
     <div class="two">
       <label>Date<input type="date" name="date" value="{{ today.isoformat() }}"></label>
-      <label>Tag<select name="tag">{% for t in PHOTO_TAGS %}<option {{ 'selected' if t == (tag or 'progress') }}>{{ t }}</option>{% endfor %}</select></label>
+      <label>Tag<select name="tag">{% for t in PHOTO_TAGS %}<option value="{{ t }}" {{ 'selected' if t == (tag or 'workout') }}>{{ t|capitalize }}</option>{% endfor %}</select></label>
     </div>
     <label>Activity (optional, overrides the date)
       <select name="workout_id">
@@ -31,7 +31,6 @@
         {% for w in recent %}<option value="{{ w.id }}">{{ w.date|dlabel }} · {{ TYPES[w.type].icon }} {{ w.title }}</option>{% endfor %}
       </select>
     </label>
-    <input name="caption" placeholder="Caption (optional)">
     <button class="btn primary">Upload</button>
   </form>
 </details>
@@ -52,7 +51,7 @@
       <a href="/photo/{{ p.id }}/full" target="_blank"><img loading="lazy" src="/photo/{{ p.id }}/thumb" alt="{{ p.tag }} photo"></a>
       <figcaption>
         {% if p.w_title %}<span class="act"><i class="ic sm t-{{ p.w_type }}">{{ TYPES[p.w_type].icon }}</i>{{ p.w_title }}</span><br>{% endif %}
-        {{ p.tag }}{% if p.caption %} · {{ p.caption }}{% endif %}
+        {{ p.tag }}
         <form method="post" action="/photo/{{ p.id }}/delete" onsubmit="return confirm('Delete this photo?')"><input type="hidden" name="back" value="/photos{{ '?tag=' ~ tag if tag }}"><button class="link danger-text">Delete</button></form>
       </figcaption>
     </figure>

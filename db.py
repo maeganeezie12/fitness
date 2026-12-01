@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS photos(
   id INTEGER PRIMARY KEY,
   file TEXT NOT NULL,
   date TEXT NOT NULL,
-  tag TEXT NOT NULL DEFAULT 'progress',
+  tag TEXT NOT NULL DEFAULT 'workout',
   caption TEXT NOT NULL DEFAULT '',
   workout_id INTEGER REFERENCES workouts(id) ON DELETE SET NULL
 );
@@ -138,8 +138,4 @@ def init():
         if c.execute("SELECT COUNT(*) FROM presets").fetchone()[0] == 0:
             for name, typ, notes, exs in SEED_PRESETS:
                 pid = c.execute("INSERT INTO presets(name,type,notes) VALUES(?,?,?)", (name, typ, notes)).lastrowid
-                for i, (n, s, r, sec) in enumerate(exs):
-                    c.execute(
-                        "INSERT INTO preset_exercises(preset_id,position,name,sets,reps,secs) VALUES(?,?,?,?,?,?)",
-                        (pid, i, n, s, r, sec))
             c.commit()

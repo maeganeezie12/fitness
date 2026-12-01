@@ -1,17 +1,12 @@
 {% extends "base.html" %}
-{% from "macros.html" import ex_row %}
 {% block title %}Preset · Fitness{% endblock %}
 {% block body %}
 <h1>{{ 'Edit preset' if p.id else 'New preset' }}</h1>
 <form method="post" action="/preset/save" class="card form">
   <input type="hidden" name="id" value="{{ p.id or '' }}">
   <label>Name<input name="name" value="{{ p.name }}" placeholder="e.g. Core Basics" required></label>
-  <label>Type<select name="type">{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == p.type }}>{{ t.icon }} {{ t.label }}</option>{% endfor %}</select></label>
+  <label>Category<select name="type">{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == p.type }}>{{ t.icon }} {{ t.label }}</option>{% endfor %}</select></label>
   <label>Notes<input name="notes" value="{{ p.notes }}" placeholder="Optional"></label>
-  <h2>Exercises</h2>
-  <div class="ex-head"><span>Exercise</span><span>Sets</span><span>Reps</span><span>Secs</span><span></span></div>
-  <div id="rows">{% for e in exercises %}{{ ex_row(e) }}{% endfor %}</div>
-  <button type="button" class="btn ghost" id="add-row">＋ Add exercise</button>
   <button class="btn primary">Save preset</button>
 </form>
 {% if p.id %}
@@ -19,5 +14,4 @@
   <button class="btn danger">Delete preset</button>
 </form>
 {% endif %}
-<template id="row-tpl">{{ ex_row({}) }}</template>
 {% endblock %}

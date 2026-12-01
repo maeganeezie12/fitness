@@ -5,7 +5,7 @@
 
 {% set ef = efforts %}
 <section class="card" id="best-efforts">
-  {% if ef.run or ef.longest_run or ef.sports or ef.abs %}
+  {% if ef.run or ef.longest_run or ef.sports %}
   {% if ef.run or ef.longest_run %}
   <h3>🏃 Running</h3>
   <table class="efforts">
@@ -34,17 +34,8 @@
   </table>
   {% endif %}
 
-  {% if ef.abs %}
-  <h3>🔥 Abs</h3>
-  <table>
-    {% for x in ef.abs %}<tr>
-      <td>{{ x.label }}</td>
-      <td><b>{{ x.value }}</b>{% if x.new %} <span class="newpr">🏅 new</span>{% endif %}</td>
-      <td class="muted"><a href="/workout/{{ x.w.id }}">{{ x.w.date|dlabel }}</a></td></tr>{% endfor %}
-  </table>
-  {% endif %}
   {% else %}
-  <p class="muted">Log a run with distance and time, or an ab session with timed holds, and your best efforts will show up here.</p>
+  <p class="muted">Sync your runs from Garmin (More → Garmin sync) and your best efforts will show up here.</p>
   {% endif %}
 </section>
 {% endblock %}

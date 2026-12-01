@@ -16,7 +16,7 @@ TYPES = {
     "other": {"icon": "⭐", "label": "Other", "color": "#868e96"},
 }
 HOME_TYPES = ["abs", "run", "pickleball", "badminton", "strength", "surf"]
-PHOTO_TAGS = ["progress", "workout"]   # selfies count as workout photos
+PHOTO_TAGS = ["workout", "progress"]   # workout is the default; selfies count as workout photos
 
 
 def today() -> date:
@@ -119,30 +119,12 @@ def goal_title(type_, metric, period, target):
 
 
 def records():
-    rec = {"exercises": [], "runs": [], "totals": {}}
-    # per-exercise bests (completed workouts only)
-    best = {}
-    for r in q("""SELECT e.name, e.sets, e.reps, e.secs, w.date FROM workout_exercises e
-                  JOIN workouts w ON w.id=e.workout_id WHERE w.status='done'"""):
-        b = best.setdefault(r["name"].strip().lower(), {"name": r["name"].strip(), "reps": None, "secs": None, "volume": None})
-        if r["reps"]:
-            if not b["reps"] or r["reps"] > b["reps"][0]:
-                b["reps"] = (r["reps"], r["date"])
-            vol = r["reps"] * (r["sets"] or 1)
-            if not b["volume"] or vol > b["volume"][0]:
-                b["volume"] = (vol, r["date"])
-        if r["secs"] and (not b["secs"] or r["secs"] > b["secs"][0]):
-            b["secs"] = (r["secs"], r["date"])
-    rec["exercises"] = sorted(best.values(), key=lambda b: b["name"].lower())
-
-
     t = one("""SELECT COUNT(*) n, COUNT(DISTINCT date) days, COALESCE(SUM(distance_km),0) km,
                       COALESCE(SUM(duration_min),0) mins FROM workouts WHERE status='done'""")
     cur, longest = streaks(today())
     wcur, wlongest = week_streaks(today())
-    rec["totals"] = {"workouts": t["n"], "days": t["days"], "km": t["km"], "mins": t["mins"],
-                     "streak": cur, "longest": longest, "wstreak": wcur, "wlongest": wlongest}
-    return rec
+    return {"totals": {"workouts": t["n"], "days": t["days"], "km": t["km"], "mins": t["mins"],
+                       "streak": cur, "longest": longest, "wstreak": wcur, "wlongest": wlongest}}
 
 
 EFFORT_DISTANCES = (("1 km", 1.0), ("5 km", 5.0), ("10 km", 10.0), ("Half marathon", 21.0975))
@@ -157,7 +139,7 @@ def best_efforts():
     pace. True fastest-segment efforts need Garmin split data (stage 2).
     """
     cutoff = (today() - timedelta(days=30)).isoformat()
-    out = {"run": [], "longest_run": None, "sports": [], "abs": []}
+    out = {"run": [], "longest_run": None, "sports": []}
     for label, km in EFFORT_DISTANCES:
         cands = []
         # exact: fastest continuous segment found in Garmin per-sample data
@@ -182,27 +164,17 @@ def best_efforts():
     if r:
         out["longest_run"] = {"w": r, "new": r["date"] >= cutoff}
     for key, t in TYPES.items():  # longest session per sport (by duration, else distance for runs)
-        if key in ("run", "abs"):
+        if key in ("run", "other"):
             continue
         r = one("SELECT * FROM workouts WHERE status='done' AND type=? AND duration_min IS NOT NULL "
                 "ORDER BY duration_min DESC, date DESC LIMIT 1", (key,))
         if r:
             out["sports"].append({"type": key, "w": r, "new": r["date"] >= cutoff})
-    # abs highlights: longest hold and most reps in a single set
-    r = one("""SELECT e.name, e.secs AS v, w.date, w.id FROM workout_exercises e JOIN workouts w ON w.id=e.workout_id
-               WHERE w.status='done' AND e.secs IS NOT NULL ORDER BY e.secs DESC, w.date DESC LIMIT 1""")
-    if r:
-        out["abs"].append({"label": f"Longest hold · {r['name']}", "value": fmt_secs(r["v"]), "w": r, "new": r["date"] >= cutoff})
-    r = one("""SELECT e.name, e.reps AS v, w.date, w.id FROM workout_exercises e JOIN workouts w ON w.id=e.workout_id
-               WHERE w.status='done' AND e.reps IS NOT NULL ORDER BY e.reps DESC, w.date DESC LIMIT 1""")
-    if r:
-        out["abs"].append({"label": f"Most reps in a set · {r['name']}", "value": f"{r['v']} reps", "w": r,
-                           "new": r["date"] >= cutoff})
     return out
 
 
 def create_from_preset(c, preset_id: int, d: date, status: str):
-    """Insert a workout (with copied exercises) from a preset using connection `c`. Returns id or None."""
+    """Insert a workout from a preset using connection `c`. Returns id or None."""
     p = c.execute("SELECT * FROM presets WHERE id=?", (preset_id,)).fetchone()
     if not p:
         return None
@@ -212,9 +184,6 @@ def create_from_preset(c, preset_id: int, d: date, status: str):
     wid = c.execute(
         "INSERT INTO workouts(date,type,title,status,preset_id,notes,done_at) VALUES(?,?,?,?,?,?,?)",
         (d.isoformat(), p["type"], p["name"], status, preset_id, "", now_iso() if status == "done" else None)).lastrowid
-    for e in c.execute("SELECT * FROM preset_exercises WHERE preset_id=? ORDER BY position", (preset_id,)):
-        c.execute("INSERT INTO workout_exercises(workout_id,position,name,sets,reps,secs) VALUES(?,?,?,?,?,?)",
-                  (wid, e["position"], e["name"], e["sets"], e["reps"], e["secs"]))
     return wid
 
 
@@ -251,14 +220,3 @@ def fmt_dur(mins):
 
 def fmt_secs(s):
     return f"{s // 60}:{s % 60:02d}" if s and s >= 60 else f"{s}s"
-
-
-def ex_summary(e):
-    parts = []
-    if e["sets"] and (e["reps"] or e["secs"]):
-        parts.append(f"{e['sets']}×")
-    if e["reps"]:
-        parts.append(f"{e['reps']}")
-    if e["secs"]:
-        parts.append(fmt_secs(e["secs"]))
-    return " ".join(parts) if parts else ""

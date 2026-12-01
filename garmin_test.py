@@ -22,7 +22,7 @@ def approx(a, b, tol):
 # ---------------------------------------------------------------- type mapping
 for key, want in [("running", "run"), ("treadmill_running", "run"), ("trail_running", "run"),
                   ("pickleball", "pickleball"), ("badminton", "badminton"), ("strength_training", "strength"),
-                  ("surfing_v2", "surf"), ("cardio", "cardio"), ("indoor_cardio", "cardio"), ("cycling", "other"), (None, "other")]:
+                  ("surfing_v2", "surf"), ("cardio", "cardio"), ("indoor_cardio", "cardio"), ("fitness_equipment", "other"), ("cycling", "other"), (None, "other")]:
     assert gs.map_type(key) == want, key
 
 # ---------------------------------------------------------------- fastest window maths
@@ -158,6 +158,12 @@ st = gs.sync(Fake([act(888, "Cardio", "cardio", None, 30), act(889, "Edited by m
 assert db.one("SELECT type FROM workouts WHERE external_id='888'")["type"] == "cardio"      # upgraded from Other
 assert db.one("SELECT type FROM workouts WHERE external_id='889'")["type"] == "strength"    # your own choice is kept
 assert db.one("SELECT type FROM workouts WHERE external_id='890'")["type"] == "cardio"      # new activity
+
+# Garmin sometimes files a cardio session under a generic type: its name decides
+assert gs.map_type("other", "Singapore Cardio") == "cardio" and gs.map_type("other", "Lunch walk") == "other"
+st = gs.sync(Fake([act(901, "Morning Cardio", "other", None, 40), act(902, "Lunch walk", "other", None, 20)]), days=14)
+assert db.one("SELECT type FROM workouts WHERE external_id='901'")["type"] == "cardio"
+assert db.one("SELECT type FROM workouts WHERE external_id='902'")["type"] == "other"
 
 # ---------------------------------------------------------------- run_sync wrapper
 r = gs.run_sync()

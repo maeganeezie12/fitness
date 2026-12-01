@@ -17,15 +17,4 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Exercise bests</h2>
-  {% if r.exercises %}
-  <table>
-    <tr class="muted"><td>Exercise</td><td>Best set</td><td>Best total</td></tr>
-    {% for e in r.exercises %}<tr><td>{{ e.name }}</td>
-      <td>{% if e.reps %}<b>{{ e.reps[0] }}</b> reps{% endif %}{% if e.secs %}<b>{{ e.secs[0] }}</b>s hold{% endif %}</td>
-      <td>{% if e.volume %}{{ e.volume[0] }} reps{% else %}–{% endif %}</td></tr>{% endfor %}
-  </table>
-  {% else %}<p class="muted">Complete a workout with exercises to start setting records.</p>{% endif %}
-</section>
 {% endblock %}

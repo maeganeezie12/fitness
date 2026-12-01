@@ -28,7 +28,7 @@ _sync_lock = threading.Lock()
 
 
 # ------------------------------------------------------------------ mapping & maths (pure, unit-tested)
-def map_type(type_key):
+def map_type(type_key, name=None):
     k = (type_key or "").lower()
     if "run" in k:                 # running, treadmill_running, trail_running, virtual_run, track_running
         return "run"
@@ -41,6 +41,8 @@ def map_type(type_key):
     if "surf" in k:                # surfing, surfing_v2
         return "surf"
     if "cardio" in k:              # cardio, indoor_cardio
+        return "cardio"
+    if "cardio" in (name or "").lower():   # Garmin sometimes files these under a generic type
         return "cardio"
     return "other"
 
@@ -120,7 +122,7 @@ def import_activity(c, a):
     if not ext or len(start) < 10:
         return "skipped", None, False
     date = start[:10]
-    typ = map_type((a.get("activityType") or {}).get("typeKey"))
+    typ = map_type((a.get("activityType") or {}).get("typeKey"), a.get("activityName"))
     km = (a.get("distance") or 0) / 1000 or None
     mins = (a.get("duration") or 0) / 60 or None
     title = (a.get("activityName") or "").strip() or logic.TYPES[typ]["label"]

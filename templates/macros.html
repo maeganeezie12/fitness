@@ -10,22 +10,9 @@
         {% if w.source == 'garmin' %}⌚ {% endif %}
         {%- if w.distance_km %}{{ '%.2f'|format(w.distance_km) }} km · {% endif -%}
         {%- if w.duration_min %}{{ w.duration_min|dur }} · {% endif -%}
-        {%- if w.n_ex %}{{ w.n_ex }} exercises · {% endif -%}
         {{ 'done' if w.status == 'done' else ('missed' if w.date < today.isoformat() else 'planned') }}
       </small>
     </span>
   </a>
-  {% if w.status == 'planned' and w.n_ex %}<a class="play" href="/workout/{{ w.id }}/play" aria-label="Start guided workout">▶</a>{% endif %}
-</div>
-{% endmacro %}
-
-{# One editable exercise row (used in workout and preset forms). #}
-{% macro ex_row(e) %}
-<div class="ex-row">
-  <input name="ex_name" value="{{ e.name or '' }}" placeholder="Exercise" aria-label="Exercise name">
-  <input name="ex_sets" type="number" inputmode="numeric" min="0" value="{{ e.sets or '' }}" placeholder="Sets" aria-label="Sets">
-  <input name="ex_reps" type="number" inputmode="numeric" min="0" value="{{ e.reps or '' }}" placeholder="Reps" aria-label="Reps">
-  <input name="ex_secs" type="number" inputmode="numeric" min="0" value="{{ e.secs or '' }}" placeholder="Secs" aria-label="Seconds">
-  <button type="button" class="rm" aria-label="Remove exercise">✕</button>
 </div>
 {% endmacro %}
