@@ -27,7 +27,7 @@ Coming next: Telegram reminder / quick-log bot (stage 3).
 ## App icon and colours
 Colours: SpongeBob yellow and Patrick salmon pink on white (black in dark mode); see the top of `static/style.css`.
 
-Your own home-screen icon: `python make_icons.py path	o\picture.png` writes `static/appicon-*.png`. They are git-ignored
+Your own home-screen icon: `python make_icons.py my-picture.png` writes `static/appicon-*.png`. They are git-ignored
 (so a copyrighted picture never lands in the public repo); the app uses them automatically when present. Copy them to the server:
 `scp static/appicon-*.png root@<server>:/opt/fitness_tracker/static/`. iPhone caches the icon when you add the app to the
 Home Screen, so delete the old one and Add to Home Screen again. Without them the app uses the plain yellow `icon-*.png`.
