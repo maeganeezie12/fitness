@@ -69,7 +69,6 @@ db.init()
 _marks = ",".join("?" * len(TYPES))
 for _tbl in ("workouts", "presets"):
     db.x(f"UPDATE {_tbl} SET type='other' WHERE type NOT IN ({_marks})", tuple(TYPES))
-db.x(f"UPDATE goals SET type='any' WHERE type!='any' AND type NOT IN ({_marks})", tuple(TYPES))
 
 
 def restore_cardio():
@@ -80,6 +79,17 @@ def restore_cardio():
 restore_cardio()
 
 
+def restore_sup():
+    """Stand-up paddling that was filed under Surf (or Other) becomes Paddleboard, going by the title."""
+    db.x("""UPDATE workouts SET type='sup' WHERE type IN ('surf','other') AND (
+              lower(title) LIKE '%stand up%' OR lower(title) LIKE '%stand-up%' OR lower(title) LIKE '%paddleboard%'
+              OR lower(title) LIKE '%paddle board%' OR lower(title) LIKE '%paddling%'
+              OR ' ' || lower(title) || ' ' LIKE '% sup %')""")
+
+
+restore_sup()
+
+
 def fold_photo_tags():
     """Photos only have two tags now (progress, workout). Old selfie/other photos become workout photos."""
     db.x(f"UPDATE photos SET tag='workout' WHERE tag NOT IN ({','.join('?' * len(PHOTO_TAGS))})", tuple(PHOTO_TAGS))
@@ -88,8 +98,10 @@ def fold_photo_tags():
 fold_photo_tags()
 app = FastAPI(title="Fitness Tracker", docs_url=None, redoc_url=None, openapi_url=None)
 templates = Jinja2Templates(directory=str(config.BASE / "templates"))
+# Your own icon (static/appicon-*.png, kept out of git) wins over the default one
+ICON = "appicon" if (config.BASE / "static" / "appicon-180.png").exists() else "icon"
 ASSET_V = int(max(f.stat().st_mtime for f in (config.BASE / "static").iterdir()))  # changes whenever a static file does
-templates.env.globals.update(ASSET_V=ASSET_V, TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
+templates.env.globals.update(ICON=ICON, ASSET_V=ASSET_V, TYPES=TYPES, PHOTO_TAGS=PHOTO_TAGS, HOME_TYPES=logic.HOME_TYPES)
 templates.env.filters.update(dlabel=logic.dlabel, pace=logic.fmt_pace, dur=logic.fmt_dur, ftime=logic.fmt_time)
 
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -109,7 +121,7 @@ def safe_next(p):
 async def auth_mw(request: Request, call_next):
     p = request.url.path
     # "/" decides for itself: the front page (gate) when signed out, the dashboard when in.
-    if p == "/" or p.startswith("/static") or p in ("/knock", "/login") or request.session.get("auth"):
+    if p == "/" or p.startswith("/static") or p in ("/knock", "/login", "/manifest.webmanifest") or request.session.get("auth"):
         return await call_next(request)
     if p.startswith("/api/"):
         return JSONResponse({"error": "auth"}, status_code=401)
@@ -214,7 +226,7 @@ async def dashboard(request: Request):
         days.append({"date": d, "items": [r for r in rows if r["date"] == d.isoformat()]})
     cur, longest = logic.streaks(t)
     wcur, wlongest = logic.week_streaks(t)
-    return render(request, "dashboard.html", days=days, goals=logic.goals_progress(t), streak=cur, longest=longest, wstreak=wcur, wlongest=wlongest,
+    return render(request, "dashboard.html", days=days, rec=logic.records()["totals"], streak=cur, longest=longest, wstreak=wcur, wlongest=wlongest,
                   week_done=sum(r["status"] == "done" for r in rows), week_total=len(rows))
 
 
@@ -420,32 +432,6 @@ async def plan_save(request: Request):
     return RedirectResponse("/", status_code=303)
 
 
-# ------------------------------------------------------------------ goals
-@app.get("/goals")
-async def goals_page(request: Request):
-    return render(request, "goals.html", goals=logic.goals_progress(today()),
-                  inactive=db.q("SELECT * FROM goals WHERE active=0 ORDER BY id"))
-
-
-@app.post("/goals/save")
-async def goals_save(request: Request):
-    f = await request.form()
-    typ = f.get("type") if f.get("type") in TYPES else "any"
-    metric = f.get("metric") if f.get("metric") in ("count", "km", "min") else "count"
-    period = "month" if f.get("period") == "month" else "week"
-    target = num(f.get("target"))
-    if target and target > 0:
-        title = str(f.get("title") or "").strip() or logic.goal_title(typ, metric, period, target)
-        db.x("INSERT INTO goals(title,type,metric,period,target) VALUES(?,?,?,?,?)", (title, typ, metric, period, target))
-    return RedirectResponse("/goals", status_code=303)
-
-
-@app.post("/goals/{gid}/delete")
-async def goals_delete(gid: int):
-    db.x("DELETE FROM goals WHERE id=?", (gid,))
-    return RedirectResponse("/goals", status_code=303)
-
-
 # ------------------------------------------------------------------ photos
 @app.get("/photos")
 async def photos_page(request: Request, tag: str = ""):
@@ -542,7 +528,9 @@ async def more_page(request: Request):
     return render(request, "more.html")
 
 
-# ------------------------------------------------------------------ records
-@app.get("/records")
-async def records_page(request: Request):
-    return render(request, "records.html", r=logic.records())
+@app.get("/manifest.webmanifest")
+async def manifest():
+    icons = [{"src": f"/static/{ICON}-{n}.png?v={ASSET_V}", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]
+    return JSONResponse({"name": "Fitness Tracker", "short_name": "Fitness", "start_url": "/", "scope": "/",
+                         "display": "standalone", "background_color": "#ffffff", "theme_color": "#ffd60a",
+                         "icons": icons}, media_type="application/manifest+json")

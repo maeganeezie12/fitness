@@ -17,16 +17,24 @@ then asks for that password. Putting Caddy basic auth or Tailscale in front is s
 - **Plan**: schedule a preset on chosen weekdays for N weeks; tick items off as a checklist (Home + Day pages).
 - **Calendar**: Strava-style month view with an icon per workout type (dashed = planned). A day with a photo shows the
   photo as its background, with the day's activities as small dots on top.
-- **Goals**: weekly/monthly targets by count, km or minutes, per activity type.
 - **Photos**: progress / workout tags (selfies are workout photos), gallery by month, first-vs-latest progress comparison. Default tag is workout; no captions. HEIC (iPhone) supported.
 - **Best efforts**: fastest 1 km / 5 km / 10 km / half marathon (est. from average pace until Garmin sync), longest run,
   longest session per sport. Under More → Best efforts.
-- **Records**: streaks (day and week) and totals.
+- **Records** (on Home): totals plus day and week streaks.
 
 Coming next: Telegram reminder / quick-log bot (stage 3).
 
+## App icon and colours
+Colours: SpongeBob yellow and Patrick salmon pink on white (black in dark mode); see the top of `static/style.css`.
+
+Your own home-screen icon: `python make_icons.py path	o\picture.png` writes `static/appicon-*.png`. They are git-ignored
+(so a copyrighted picture never lands in the public repo); the app uses them automatically when present. Copy them to the server:
+`scp static/appicon-*.png root@<server>:/opt/fitness_tracker/static/`. iPhone caches the icon when you add the app to the
+Home Screen, so delete the old one and Add to Home Screen again. Without them the app uses the plain yellow `icon-*.png`.
+
 ## Garmin sync
-Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf; cardio becomes Cardio; anything else becomes Other).
+Imports your Garmin Connect activities as done workouts (Run, Pickleball, Badminton, Strength, Surf, Paddleboard, Cardio; anything else becomes Other). Stand-up paddling
+that Strava/Garmin files under Surf is recognised by its name (SUP / stand up / paddleboard / paddling).
 A planned workout of the same type on that day is completed by the Garmin activity, and a matching hand-logged one is
 linked, so nothing is duplicated. Runs also get **exact** fastest 1 km / 5 km / 10 km / half-marathon times from Garmin's
 per-sample data (shown in Best efforts).

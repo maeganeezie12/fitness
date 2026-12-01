@@ -52,7 +52,7 @@ assert "Log a workout" in ok(c.get("/")).text
 
 # ---------------------------------------------------------------- pages render
 for p in ("/", "/calendar", f"/day/{today()}", "/workout/new", "/presets", "/preset/new", "/preset/1", "/plan",
-          "/goals", "/photos", "/records", "/best-efforts", "/more", "/garmin", "/workout/new?preset=1"):
+          "/photos", "/best-efforts", "/more", "/garmin", "/workout/new?preset=1"):
     ok(c.get(p))
 
 # ---------------------------------------------------------------- the timer / guided player is gone
@@ -157,13 +157,15 @@ assert db.one("SELECT type FROM workouts WHERE title='Gym session'")["type"] == 
 assert "💦" in ok(c.get("/calendar")).text
 assert 'value="cardio">💦 Cardio' in ok(c.get("/")).text
 
-# ---------------------------------------------------------------- goals, records, best efforts, streaks
-ok(c.post("/goals/save", data={"target": "3", "metric": "count", "type": "abs", "period": "week"}), 303)
-ok(c.post("/goals/save", data={"target": "50", "metric": "km", "type": "run", "period": "month"}), 303)
-g = appmod.logic.goals_progress(today())
-assert len(g) == 2 and g[1]["value"] == 5.2, g
-rec = ok(c.get("/records")).text
-assert "Totals" in rec and "Exercise bests" not in rec and "Best efforts" not in rec
+# ---------------------------------------------------------------- goals removed; records live on Home
+for p in ("/goals", "/records"):
+    assert c.get(p).status_code == 404, p
+assert c.post("/goals/save", data={"target": "3"}).status_code in (404, 405)
+more = ok(c.get("/more")).text
+assert "Goals" not in more and "Records" not in more and "/best-efforts" in more
+h = ok(c.get("/")).text
+assert "<h2>Records</h2>" in h and "active days" in h and "best day streak" in h and "best week streak" in h
+assert "Goals" not in h
 be = ok(c.get("/best-efforts")).text
 assert "5.20 km" in be and "5:46/km" in be and "28:51" in be and "est." in be and "Half marathon" not in be   # 5.2 km in 30 min
 assert "Abs" not in be.split("Longest sessions")[0]                          # no exercise-based highlights any more
@@ -172,7 +174,6 @@ be = ok(c.get("/best-efforts")).text
 assert "Longest sessions" in be and "1h 30m" in be
 home = ok(c.get("/")).text
 assert "Best efforts" not in home and "28:51" not in home and "Or start a preset" not in home
-assert "/best-efforts" in ok(c.get("/more")).text
 for k in ("Abs", "Run", "Pickleball", "Badminton", "Strength", "Surf"):
     assert f"<span>{k}</span>" in home, k
 assert 'class="other-btn"' in home and 'value="other">⭐ Other' in home
@@ -257,7 +258,7 @@ assert ok(c6.get("/static/style.css")).headers.get("content-encoding") == "gzip"
 v = re.search(r'/static/style\.css\?v=(\d+)', ok(c6.get("/")).text)
 assert v, "assets are versioned"
 assert "immutable" in ok(c6.get(f"/static/style.css?v={v.group(1)}")).headers.get("cache-control", "")
-assert "immutable" not in ok(c6.get("/static/manifest.json")).headers.get("cache-control", "")
+assert "immutable" not in ok(c6.get("/static/app.js")).headers.get("cache-control", "")   # unversioned: revalidate
 
 ex = Image.Exif()
 ex[0x0112] = 6                                                   # big phone JPEG, EXIF "rotate 90"
@@ -278,4 +279,30 @@ bh = io.BytesIO()
 Image.new("RGB", (800, 1000), "teal").save(bh, "HEIF")
 ok(c6.post("/photos/upload", data={"date": str(today())}, files=[("photos", ("IMG_1.HEIC", bh.getvalue(), "image/heic"))]), 303)
 assert db.one("SELECT COUNT(*) n FROM photos")["n"] == n0 + 2     # iPhone HEIC still works
+
+# ---------------------------------------------------------------- stand up paddling is its own type
+assert appmod.TYPES["sup"]["icon"] == "🛶" and "sup" not in appmod.logic.HOME_TYPES
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Afternoon Stand Up Paddling", "done", 60))
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Morning SUP", "done", 60))
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Dawn surf session", "done", 60))
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "other", "Paddleboard trip", "done", 60))
+db.x("INSERT INTO workouts(date,type,title,status,duration_min) VALUES(?,?,?,?,?)", (str(today()), "surf", "Insult session", "done", 60))
+appmod.restore_sup()
+types = {r["title"]: r["type"] for r in db.q("SELECT title, type FROM workouts WHERE title IN "
+         "('Afternoon Stand Up Paddling','Morning SUP','Dawn surf session','Paddleboard trip','Insult session')")}
+assert types == {"Afternoon Stand Up Paddling": "sup", "Morning SUP": "sup", "Dawn surf session": "surf",
+                 "Paddleboard trip": "sup", "Insult session": "surf"}, types          # "Insult" contains "sul", not the word sup
+assert 'value="sup">🛶 Paddleboard' in ok(c6.get("/")).text and "🛶" in ok(c6.get("/calendar")).text
+
+# ---------------------------------------------------------------- palette, manifest, icon
+css = ok(c6.get("/static/style.css")).text
+assert "--accent:#ffd60a" in css and "--pink:#ff8a80" in css and "#fc4c02" not in css
+assert 'content="#ffd60a"' in ok(c6.get("/")).text
+man = TestClient(appmod.app).get("/manifest.webmanifest")                    # no login needed: the browser fetches it
+assert man.status_code == 200 and man.headers["content-type"].startswith("application/manifest+json")
+mj = man.json()
+assert mj["theme_color"] == "#ffd60a" and [i["sizes"] for i in mj["icons"]] == ["192x192", "512x512"]
+assert ("appicon-192.png" in mj["icons"][0]["src"]) == os.path.exists(appmod.config.BASE / "static" / "appicon-192.png")
+assert ok(c6.get(mj["icons"][1]["src"])).headers["content-type"] == "image/png"
+assert f"/static/{appmod.ICON}-180.png" in ok(c6.get("/")).text               # apple-touch-icon follows the same choice
 print("ALL OK")

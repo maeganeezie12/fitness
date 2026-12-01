@@ -9,19 +9,6 @@
   </div>
 </header>
 
-{% if goals %}
-<section class="card">
-  <h2>Goals</h2>
-  {% for g in goals %}
-  <div class="goal">
-    <div class="goal-head"><span>{{ g.title }}</span>
-      <b>{{ '%g'|format(g.value|round(1)) }} / {{ '%g'|format(g.target) }}{{ ' km' if g.metric == 'km' else (' min' if g.metric == 'min' else '') }}{% if g.done %} ✅{% endif %}</b></div>
-    <div class="bar"><i style="width:{{ g.pct }}%"></i></div>
-  </div>
-  {% endfor %}
-</section>
-{% endif %}
-
 <section class="card">
   <h2>Log a workout</h2>
   <div class="tiles">
@@ -51,5 +38,18 @@
     {% else %}<p class="muted rest">{{ 'Nothing planned' if day.date >= today else 'Rest day' }}</p>{% endif %}
   </div>
   {% endfor %}
+</section>
+<section class="card">
+  <h2>Records</h2>
+  <div class="stats">
+    <div><b>{{ rec.workouts }}</b><small>workouts</small></div>
+    <div><b>{{ rec.days }}</b><small>active days</small></div>
+    <div><b>{{ '%.1f'|format(rec.km) }}</b><small>km</small></div>
+    <div><b>{{ (rec.mins / 60)|round(1) }}</b><small>hours</small></div>
+    <div><b>{{ rec.streak }}</b><small>day streak</small></div>
+    <div><b>{{ rec.longest }}</b><small>best day streak</small></div>
+    <div><b>{{ rec.wstreak }}</b><small>week streak</small></div>
+    <div><b>{{ rec.wlongest }}</b><small>best week streak</small></div>
+  </div>
 </section>
 {% endblock %}

@@ -22,7 +22,7 @@ def approx(a, b, tol):
 # ---------------------------------------------------------------- type mapping
 for key, want in [("running", "run"), ("treadmill_running", "run"), ("trail_running", "run"),
                   ("pickleball", "pickleball"), ("badminton", "badminton"), ("strength_training", "strength"),
-                  ("surfing_v2", "surf"), ("cardio", "cardio"), ("indoor_cardio", "cardio"), ("fitness_equipment", "other"), ("cycling", "other"), (None, "other")]:
+                  ("surfing_v2", "surf"), ("stand_up_paddleboarding_v2", "sup"), ("paddling", "sup"), ("cardio", "cardio"), ("indoor_cardio", "cardio"), ("fitness_equipment", "other"), ("cycling", "other"), (None, "other")]:
     assert gs.map_type(key) == want, key
 
 # ---------------------------------------------------------------- fastest window maths
@@ -164,6 +164,17 @@ assert gs.map_type("other", "Singapore Cardio") == "cardio" and gs.map_type("oth
 st = gs.sync(Fake([act(901, "Morning Cardio", "other", None, 40), act(902, "Lunch walk", "other", None, 20)]), days=14)
 assert db.one("SELECT type FROM workouts WHERE external_id='901'")["type"] == "cardio"
 assert db.one("SELECT type FROM workouts WHERE external_id='902'")["type"] == "other"
+
+# Stand-up paddling is often filed under Surf: the typeKey or the name says SUP
+assert gs.map_type("surfing_v2", "Afternoon Stand Up Paddling") == "sup" and gs.map_type("surfing_v2", "Morning SUP") == "sup"
+assert gs.map_type("other", "Paddleboard with Sam") == "sup" and gs.map_type("surfing_v2", "Dawn surf") == "surf"
+assert gs.map_type("pickleball", "Paddle practice") == "pickleball"          # explicit sports are never overridden
+assert gs.map_type("surfing_v2", "Insult") == "surf"                         # "sup" must be a whole word
+db.x("INSERT INTO workouts(date,type,title,status,source,external_id) VALUES(?,?,?,?,?,?)", (str(T), "surf", "Evening SUP", "done", "garmin", "950"))
+db.x("INSERT INTO workouts(date,type,title,status,source,external_id) VALUES(?,?,?,?,?,?)", (str(T), "surf", "Evening Surf", "done", "garmin", "951"))
+gs.sync(Fake([act(950, "Evening SUP", "surfing_v2", None, 70), act(951, "Evening Surf", "surfing_v2", None, 70)]), days=14)
+assert db.one("SELECT type FROM workouts WHERE external_id='950'")["type"] == "sup"     # re-sync fixes earlier "surf"
+assert db.one("SELECT type FROM workouts WHERE external_id='951'")["type"] == "surf"
 
 # ---------------------------------------------------------------- run_sync wrapper
 r = gs.run_sync()

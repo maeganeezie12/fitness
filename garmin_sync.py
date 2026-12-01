@@ -15,6 +15,7 @@ Re-running is safe: activities are matched by their Garmin id.
 import argparse
 import bisect
 import getpass
+import re
 import sys
 import threading
 from datetime import timedelta
@@ -28,6 +29,9 @@ _sync_lock = threading.Lock()
 
 
 # ------------------------------------------------------------------ mapping & maths (pure, unit-tested)
+_SUP_NAME = re.compile(r"\bsup\b|stand[ -]?up|paddle ?board|paddling", re.I)
+
+
 def map_type(type_key, name=None):
     k = (type_key or "").lower()
     if "run" in k:                 # running, treadmill_running, trail_running, virtual_run, track_running
@@ -38,13 +42,15 @@ def map_type(type_key, name=None):
         return "badminton"
     if "strength" in k:
         return "strength"
-    if "surf" in k:                # surfing, surfing_v2
-        return "surf"
-    if "cardio" in k:              # cardio, indoor_cardio
+    if "stand_up" in k or "paddl" in k:    # stand_up_paddleboarding_v2
+        return "sup"
+    base = "surf" if "surf" in k else "cardio" if "cardio" in k else "other"
+    # Strava/Garmin often file stand-up paddling under surfing (or a generic type); the name tells them apart
+    if base in ("surf", "other") and _SUP_NAME.search(name or ""):
+        return "sup"
+    if base == "other" and "cardio" in (name or "").lower():
         return "cardio"
-    if "cardio" in (name or "").lower():   # Garmin sometimes files these under a generic type
-        return "cardio"
-    return "other"
+    return base
 
 
 def fastest_window(points, target_m):
@@ -133,7 +139,7 @@ def import_activity(c, a):
         c.execute("UPDATE workouts SET distance_km=?, duration_min=? WHERE id=?", (km, mins, row["id"]))
         # Re-sync upgrades activities that were previously filed under Other (e.g. before Cardio existed);
         # a type you chose yourself is never changed.
-        if row["type"] == "other" and typ != "other":
+        if (row["type"] == "other" and typ != "other") or (row["type"] == "surf" and typ == "sup"):
             c.execute("UPDATE workouts SET type=? WHERE id=?", (typ, row["id"]))
         return "updated", row["id"], is_run
 

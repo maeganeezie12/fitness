@@ -5,15 +5,16 @@ import config
 from db import one, q
 
 TYPES = {
-    "abs": {"icon": "🔥", "label": "Abs", "color": "#e8590c"},
-    "run": {"icon": "🏃", "label": "Run", "color": "#fc4c02"},
-    "pickleball": {"icon": "🏓", "label": "Pickleball", "color": "#1c7ed6"},
-    "badminton": {"icon": "🏸", "label": "Badminton", "color": "#0ca678"},
-    "strength": {"icon": "🏋️", "label": "Strength", "color": "#7048e8"},
-    "surf": {"icon": "🏄", "label": "Surf", "color": "#15aabf"},
-    "cardio": {"icon": "💦", "label": "Cardio", "color": "#e64980"},
-    # Fallback only (e.g. Garmin activities that don't map to the five above); not offered on Home.
-    "other": {"icon": "⭐", "label": "Other", "color": "#868e96"},
+    "abs": {"icon": "🔥", "label": "Abs", "color": "#FF8A3D"},
+    "run": {"icon": "🏃", "label": "Run", "color": "#FF6F61"},
+    "pickleball": {"icon": "🏓", "label": "Pickleball", "color": "#3B82F6"},
+    "badminton": {"icon": "🏸", "label": "Badminton", "color": "#2EB8A6"},
+    "strength": {"icon": "🏋️", "label": "Strength", "color": "#8B5CD6"},
+    "surf": {"icon": "🏄", "label": "Surf", "color": "#00A6C7"},
+    "sup": {"icon": "🛶", "label": "Paddleboard", "color": "#58B947"},
+    "cardio": {"icon": "💦", "label": "Cardio", "color": "#FF7DA8"},
+    # Fallback only (e.g. Garmin activities that don't map to the types above)
+    "other": {"icon": "⭐", "label": "Other", "color": "#8A8A8A"},
 }
 HOME_TYPES = ["abs", "run", "pickleball", "badminton", "strength", "surf"]
 PHOTO_TAGS = ["workout", "progress"]   # workout is the default; selfies count as workout photos
@@ -91,31 +92,6 @@ def week_streaks(d: date):
         cur += 1
         cursor -= timedelta(days=7)
     return cur, longest
-
-
-def goals_progress(d: date):
-    out = []
-    for g in q("SELECT * FROM goals WHERE active=1 ORDER BY id"):
-        start, end = period_bounds(g["period"], d)
-        sql = ("SELECT COUNT(*) c, COALESCE(SUM(distance_km),0) km, COALESCE(SUM(duration_min),0) mins "
-               "FROM workouts WHERE status='done' AND date BETWEEN ? AND ?")
-        args = [start.isoformat(), end.isoformat()]
-        if g["type"] != "any":
-            sql += " AND type=?"
-            args.append(g["type"])
-        r = one(sql, args)
-        value = {"count": r["c"], "km": r["km"], "min": r["mins"]}[g["metric"]]
-        out.append({**dict(g), "value": value, "start": start, "end": end,
-                    "pct": min(100, round(value / g["target"] * 100)) if g["target"] else 0,
-                    "done": g["target"] and value >= g["target"]})
-    return out
-
-
-def goal_title(type_, metric, period, target):
-    unit = {"count": "workout(s)", "km": "km", "min": "min"}[metric]
-    what = "" if type_ == "any" else f"{TYPES[type_]['label'].lower()} "
-    t = int(target) if float(target).is_integer() else target
-    return f"{t} {what}{unit} / {period}" if metric == "count" else f"{t} {unit} {what}/ {period}".replace("  ", " ")
 
 
 def records():

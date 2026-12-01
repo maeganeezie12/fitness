@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}Fitness{% endblock %}</title>
-<meta name="theme-color" content="#fc4c02">
-<link rel="manifest" href="/static/manifest.json">
-<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="theme-color" content="#ffd60a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/{{ ICON }}-180.png?v={{ ASSET_V }}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fitness">
@@ -22,7 +22,7 @@
   <a href="/calendar" class="{{ 'on' if request.url.path.startswith(('/calendar', '/day')) }}"><span>📅</span>Calendar</a>
   <a href="/workout/new" class="add"><span>＋</span></a>
   <a href="/photos" class="{{ 'on' if request.url.path.startswith('/photo') }}"><span>📷</span>Photos</a>
-  <a href="/more" class="{{ 'on' if request.url.path in ('/more', '/goals', '/records', '/best-efforts', '/presets', '/plan', '/garmin') }}"><span>☰</span>More</a>
+  <a href="/more" class="{{ 'on' if request.url.path in ('/more', '/best-efforts', '/presets', '/plan', '/garmin') }}"><span>☰</span>More</a>
 </nav>
 {% endif %}
 <script src="/static/app.js?v={{ ASSET_V }}"></script>
